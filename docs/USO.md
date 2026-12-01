@@ -2,8 +2,9 @@
 
 ## Tablero (https://radicacion.vercel.app)
 
-Las tablas anchas tienen la barra para correr a la derecha **arriba y abajo**; la de arriba queda fija en la
-parte de arriba de la pantalla mientras se baja por la tabla.
+Las tablas anchas tienen la barra para correr a la derecha **arriba y abajo**. La de arriba se ve siempre,
+queda fija en la parte de arriba de la pantalla mientras se baja por la tabla y tiene flechas ‹ › (corren casi
+un ancho de pantalla), un control para arrastrar y clic en la pista para ir a ese punto.
 
 ### Filtros
 Año, Régimen, Tipo, Municipio y **Buscar** (prestador, contrato o NIT). Si escribes un número de

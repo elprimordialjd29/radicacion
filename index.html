@@ -88,16 +88,26 @@ input[type=search] { min-width: 260px; }
   font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s; z-index: 10; max-width: 260px; }
 /* tablas */
 .tbl-wrap { overflow-x: auto; }
-/* barra para desplazarse a la derecha ARRIBA de cada tabla ancha (además de la de abajo, al final de la tabla):
-   queda fija en la parte de arriba de la pantalla mientras se recorre la tabla. Las dos siempre visibles. */
-.barra-x { position: sticky; top: 0; z-index: 6; overflow-x: auto; overflow-y: hidden; height: 16px; margin: 0 0 6px;
-  background: var(--surface); scrollbar-color: var(--ink-3) var(--surface-2); }
-.barra-x > div { height: 1px; }
-.barra-x::-webkit-scrollbar, .tbl-wrap::-webkit-scrollbar { height: 12px; }
-.barra-x::-webkit-scrollbar-track, .tbl-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 6px; }
-.barra-x::-webkit-scrollbar-thumb, .tbl-wrap::-webkit-scrollbar-thumb { background: var(--ink-3); border-radius: 6px; border: 2px solid var(--surface-2); }
-.barra-x::-webkit-scrollbar-thumb:hover, .tbl-wrap::-webkit-scrollbar-thumb:hover { background: var(--ink-2); }
-.tbl-wrap { scrollbar-color: var(--ink-3) var(--surface-2); }
+/* barra para desplazarse a la derecha ARRIBA de cada tabla ancha: la dibuja la página (no depende de las barras
+   del sistema, que en Mac se esconden), con flechas ‹ › y un control para arrastrar. Queda fija arriba de la
+   pantalla mientras se recorre la tabla. */
+.barra-x { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 6px 0;
+  margin: 0 0 6px; background: var(--surface); }
+.bx-btn { font: inherit; font-size: 17px; font-weight: 700; line-height: 1; width: 30px; height: 24px; flex: none;
+  border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.bx-btn:hover { color: var(--accent); border-color: var(--accent); }
+.bx-pista { position: relative; flex: 1; height: 14px; border-radius: 999px; background: var(--surface-2);
+  border: 1px solid var(--border); cursor: pointer; }
+.bx-pulgar { position: absolute; top: 1px; bottom: 1px; left: 0; border-radius: 999px; background: var(--ink-3);
+  cursor: grab; touch-action: none; }
+.bx-pulgar:hover, .barra-x.arrastrando .bx-pulgar { background: var(--accent); }
+.barra-x.arrastrando .bx-pulgar { cursor: grabbing; }
+/* la barra de abajo (la del navegador) también siempre visible en Chrome/Brave/Edge/Safari */
+.tbl-wrap::-webkit-scrollbar { height: 12px; }
+.tbl-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 6px; }
+.tbl-wrap::-webkit-scrollbar-thumb { background: var(--ink-3); border-radius: 6px; border: 2px solid var(--surface-2); }
+.tbl-wrap::-webkit-scrollbar-thumb:hover { background: var(--ink-2); }
+@supports not selector(::-webkit-scrollbar) { .tbl-wrap { scrollbar-color: var(--ink-3) var(--surface-2); } }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { color: var(--ink-2); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
@@ -400,7 +410,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita · v0.18.2</div>
+          <div class="usr-ver">Radicación cápita · v0.18.3</div>
         </div>
       </div>
     </div>
@@ -2585,27 +2595,67 @@ $('#btnConsultar').onclick = async () => {
   cargarJobs();
 };
 
-// ---- barra de desplazamiento horizontal ARRIBA de cada tabla ancha (todos los módulos), sincronizada con la de abajo
+// ---- barra de desplazamiento horizontal ARRIBA de cada tabla ancha (todos los módulos), sincronizada con la de abajo.
+// La dibuja la página (pista + control para arrastrar + flechas), así se ve siempre aunque el sistema esconda las barras.
 function barrasArriba() {
   for (const w of document.querySelectorAll('.tbl-wrap')) {
     let b = w.previousElementSibling;
     if (!b || !b.classList.contains('barra-x')) {
       b = document.createElement('div');
       b.className = 'barra-x';
-      b.setAttribute('aria-hidden', 'true');
-      b.innerHTML = '<div></div>';
+      b.innerHTML = '<button type="button" class="bx-btn" data-dir="-1" title="Correr a la izquierda" aria-label="Correr la tabla a la izquierda">‹</button>'
+        + '<div class="bx-pista" title="Arrastra para correr la tabla"><div class="bx-pulgar"></div></div>'
+        + '<button type="button" class="bx-btn" data-dir="1" title="Correr a la derecha" aria-label="Correr la tabla a la derecha">›</button>';
       w.before(b);
-      b.addEventListener('scroll', () => { if (w.scrollLeft !== b.scrollLeft) w.scrollLeft = b.scrollLeft; });
-      w.addEventListener('scroll', () => { if (b.scrollLeft !== w.scrollLeft) b.scrollLeft = w.scrollLeft; });
+      prepararBarra(b, w);
     }
     const oculta = !w.offsetParent || w.scrollWidth - w.clientWidth <= 1;   // tabla oculta o que cabe: sin barra
     if (b.hidden !== oculta) b.hidden = oculta;
-    if (!oculta) {
-      const ancho = w.scrollWidth + 'px';
-      if (b.firstElementChild.style.width !== ancho) b.firstElementChild.style.width = ancho;
-      if (b.scrollLeft !== w.scrollLeft) b.scrollLeft = w.scrollLeft;
-    }
+    if (!oculta) moverPulgar(b, w);
   }
+}
+function moverPulgar(b, w) {
+  const pista = b.children[1], p = pista.firstElementChild;
+  const total = w.scrollWidth, visible = w.clientWidth, ancho = pista.clientWidth;
+  const ap = Math.min(ancho, Math.max(44, Math.round(ancho * visible / Math.max(1, total))));
+  const x = Math.round((ancho - ap) * (w.scrollLeft / Math.max(1, total - visible)));
+  if (p.style.width !== ap + 'px') p.style.width = ap + 'px';
+  p.style.transform = `translateX(${x}px)`;
+}
+function prepararBarra(b, w) {
+  const pista = b.children[1], p = pista.firstElementChild;
+  w.addEventListener('scroll', () => moverPulgar(b, w), { passive: true });
+  // flechas: corren la tabla casi un ancho de pantalla
+  b.addEventListener('click', (e) => {
+    const btn = e.target.closest('.bx-btn');
+    if (btn) w.scrollLeft += +btn.dataset.dir * Math.max(200, Math.round(w.clientWidth * 0.8));
+  });
+  // arrastrar el control
+  p.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    p.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, s0 = w.scrollLeft;
+    const escala = (w.scrollWidth - w.clientWidth) / Math.max(1, pista.clientWidth - p.offsetWidth);
+    const mover = (ev) => { w.scrollLeft = s0 + (ev.clientX - x0) * escala; };
+    const soltar = () => {
+      p.removeEventListener('pointermove', mover); p.removeEventListener('pointerup', soltar); p.removeEventListener('pointercancel', soltar);
+      b.classList.remove('arrastrando');
+    };
+    p.addEventListener('pointermove', mover); p.addEventListener('pointerup', soltar); p.addEventListener('pointercancel', soltar);
+    b.classList.add('arrastrando');
+  });
+  // clic en la pista: lleva la tabla a ese punto
+  pista.addEventListener('pointerdown', (e) => {
+    if (e.target === p) return;
+    const r = pista.getBoundingClientRect();
+    const frac = (e.clientX - r.left - p.offsetWidth / 2) / Math.max(1, r.width - p.offsetWidth);
+    w.scrollLeft = Math.max(0, Math.min(1, frac)) * (w.scrollWidth - w.clientWidth);
+  });
+  // rueda del mouse o trackpad sobre la barra: corre la tabla a los lados
+  b.addEventListener('wheel', (e) => {
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (d) { w.scrollLeft += d; e.preventDefault(); }
+  }, { passive: false });
 }
 let barrasPendientes = false;
 const pedirBarras = () => {

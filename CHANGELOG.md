@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.3 — 2026-12-01
+- La barra de arriba de las tablas anchas ahora **se ve siempre**: la dibuja la página (en Mac el sistema
+  escondía la barra hasta que uno se desplazaba). Tiene **flechas ‹ ›** que corren la tabla casi un ancho de
+  pantalla, un control para **arrastrar**, clic en la pista para ir a ese punto y rueda/trackpad sobre ella.
+  Sigue fija arriba de la pantalla mientras se recorre la tabla, en todos los módulos. La barra de abajo
+  también se ve siempre en Chrome, Brave, Edge y Safari.
+
 ## 0.18.2 — 2026-12-01
 - **Barra para desplazarse a la derecha también ARRIBA de cada tabla ancha**, en todos los módulos (Tablero,
   Reporte, Frecuencia de uso, Liquidación LMA, Servidor y las ventanas de detalle). Se mueve junto con la de
