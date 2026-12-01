@@ -88,6 +88,16 @@ input[type=search] { min-width: 260px; }
   font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s; z-index: 10; max-width: 260px; }
 /* tablas */
 .tbl-wrap { overflow-x: auto; }
+/* barra para desplazarse a la derecha ARRIBA de cada tabla ancha (además de la de abajo, al final de la tabla):
+   queda fija en la parte de arriba de la pantalla mientras se recorre la tabla. Las dos siempre visibles. */
+.barra-x { position: sticky; top: 0; z-index: 6; overflow-x: auto; overflow-y: hidden; height: 16px; margin: 0 0 6px;
+  background: var(--surface); scrollbar-color: var(--ink-3) var(--surface-2); }
+.barra-x > div { height: 1px; }
+.barra-x::-webkit-scrollbar, .tbl-wrap::-webkit-scrollbar { height: 12px; }
+.barra-x::-webkit-scrollbar-track, .tbl-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 6px; }
+.barra-x::-webkit-scrollbar-thumb, .tbl-wrap::-webkit-scrollbar-thumb { background: var(--ink-3); border-radius: 6px; border: 2px solid var(--surface-2); }
+.barra-x::-webkit-scrollbar-thumb:hover, .tbl-wrap::-webkit-scrollbar-thumb:hover { background: var(--ink-2); }
+.tbl-wrap { scrollbar-color: var(--ink-3) var(--surface-2); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { color: var(--ink-2); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
@@ -316,6 +326,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
   .card { break-inside: avoid; box-shadow: none; }
   details.rv-det { display: block; } details.rv-det > * { display: block; }
   .tbl-wrap { overflow: visible; }
+  .barra-x { display: none !important; }
 }
 .rp-dup { margin-bottom: 16px; }
 .dup-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
@@ -389,7 +400,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita · v0.18.1</div>
+          <div class="usr-ver">Radicación cápita · v0.18.2</div>
         </div>
       </div>
     </div>
@@ -2573,6 +2584,38 @@ $('#btnConsultar').onclick = async () => {
   b.disabled = false; b.textContent = '▶ Consultar en SIE';
   cargarJobs();
 };
+
+// ---- barra de desplazamiento horizontal ARRIBA de cada tabla ancha (todos los módulos), sincronizada con la de abajo
+function barrasArriba() {
+  for (const w of document.querySelectorAll('.tbl-wrap')) {
+    let b = w.previousElementSibling;
+    if (!b || !b.classList.contains('barra-x')) {
+      b = document.createElement('div');
+      b.className = 'barra-x';
+      b.setAttribute('aria-hidden', 'true');
+      b.innerHTML = '<div></div>';
+      w.before(b);
+      b.addEventListener('scroll', () => { if (w.scrollLeft !== b.scrollLeft) w.scrollLeft = b.scrollLeft; });
+      w.addEventListener('scroll', () => { if (b.scrollLeft !== w.scrollLeft) b.scrollLeft = w.scrollLeft; });
+    }
+    const oculta = !w.offsetParent || w.scrollWidth - w.clientWidth <= 1;   // tabla oculta o que cabe: sin barra
+    if (b.hidden !== oculta) b.hidden = oculta;
+    if (!oculta) {
+      const ancho = w.scrollWidth + 'px';
+      if (b.firstElementChild.style.width !== ancho) b.firstElementChild.style.width = ancho;
+      if (b.scrollLeft !== w.scrollLeft) b.scrollLeft = w.scrollLeft;
+    }
+  }
+}
+let barrasPendientes = false;
+const pedirBarras = () => {
+  if (barrasPendientes) return;
+  barrasPendientes = true;
+  requestAnimationFrame(() => { barrasPendientes = false; barrasArriba(); });
+};
+// cualquier tabla nueva, contenido que cambia, vista que se muestra u oculta, o cambio de tamaño de la ventana
+new MutationObserver(pedirBarras).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+addEventListener('resize', pedirBarras);
 
 const _renderOrig = render;
 render = function () { _renderOrig(); if (D) { renderAlcance(); if (!$('#cMeses').dataset.anio || +$('#cMeses').dataset.anio !== st.anio || !$('#cMeses').children.length) { renderMesesConsulta(); $('#cMeses').dataset.anio = st.anio; } } };

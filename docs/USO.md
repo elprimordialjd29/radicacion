@@ -2,6 +2,9 @@
 
 ## Tablero (https://radicacion.vercel.app)
 
+Las tablas anchas tienen la barra para correr a la derecha **arriba y abajo**; la de arriba queda fija en la
+parte de arriba de la pantalla mientras se baja por la tabla.
+
 ### Filtros
 Año, Régimen, Tipo, Municipio y **Buscar** (prestador, contrato o NIT). Si escribes un número de
 contrato completo, o lo eliges en las sugerencias, se muestra **solo ese contrato**; si eliges el

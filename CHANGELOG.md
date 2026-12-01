@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.2 — 2026-12-01
+- **Barra para desplazarse a la derecha también ARRIBA de cada tabla ancha**, en todos los módulos (Tablero,
+  Reporte, Frecuencia de uso, Liquidación LMA, Servidor y las ventanas de detalle). Se mueve junto con la de
+  abajo y queda fija en la parte de arriba de la pantalla mientras se recorre la tabla; solo aparece cuando la
+  tabla no cabe. Las dos barras se ven siempre (también en Mac).
+
 ## 0.18.1 — 2026-11-27
 - El permiso de la liquidación ahora es **«Ver y descargar liquidación LMA»**: con él se ven la pestaña y se
   bajan **todos sus Excel** (general Subsidiado/Contributivo, XLS de cada mes, consolidado por contrato y el
