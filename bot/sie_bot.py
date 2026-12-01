@@ -126,15 +126,36 @@ def cargar_contratos(ruta):
         if v and not v.startswith("#") and v not in vistos:
             vistos.add(v)
             lista.append(v)
-    return lista, meta
+    return lista, aplicar_otrosi(meta)
+
+
+OTROSI = BASE / "otrosi.json"
+
+
+def aplicar_otrosi(meta):
+    """Otrosí (bot/otrosi.json, p. ej. {"2026": "2027-02"}): los contratos de esa vigencia que terminan en diciembre
+    se siguen consultando y radicando hasta ese mes. Agrega «fin_otrosi» (último día de ese mes); «fin» queda igual,
+    así el tope mensual del reporte (valor ÷ meses de vigencia) no cambia."""
+    try:
+        cfg = json.loads(OTROSI.read_text(encoding="utf-8")) if OTROSI.exists() else {}
+    except ValueError:
+        cfg = {}
+    for c, m in meta.items():
+        vig = re.search(r"-(\d{4})-\d+$", str(c))
+        hasta = str(cfg.get(vig.group(1)) or "") if vig else ""
+        if not re.fullmatch(r"\d{4}-\d{2}", hasta) or str(m.get("fin") or "")[:7] != f"{vig.group(1)}-12":
+            continue
+        a, mm = map(int, hasta.split("-"))
+        m["fin_otrosi"] = (pd.Timestamp(a, mm, 1) + pd.offsets.MonthEnd(0)).strftime("%Y-%m-%d")
+    return meta
 
 
 def vigente_en(meta, anio, meses):
-    """True si el contrato está vigente en al menos uno de los meses pedidos."""
+    """True si el contrato está vigente en al menos uno de los meses pedidos (con el otrosí, hasta su último mes)."""
     if not meses or not meta.get("inicio"):
         return True
     ini = pd.to_datetime(meta.get("inicio"), errors="coerce")
-    fin = pd.to_datetime(meta.get("fin") or f"{anio}-12-31", errors="coerce")
+    fin = pd.to_datetime(meta.get("fin_otrosi") or meta.get("fin") or f"{anio}-12-31", errors="coerce")
     for m in meses:
         p_ini = pd.Timestamp(anio, m, 1)
         p_fin = p_ini + pd.offsets.MonthEnd(0)

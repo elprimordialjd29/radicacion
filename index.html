@@ -410,7 +410,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita · v0.18.3</div>
+          <div class="usr-ver">Radicación cápita · v0.19.0</div>
         </div>
       </div>
     </div>
@@ -512,6 +512,9 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
 <script>
 const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 const MESES_L = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+// otrosí: los meses 13, 14… de la vista de un año son enero, febrero… del año siguiente que se radican con los contratos
+// de esa vigencia (los contratos 2026 se radican hasta febrero de 2027: «Enero (otro sí)», «Febrero (otro sí)»)
+for (let i = 0; i < 12; i++) { MESES.push(MESES[i] + ' (otro sí)'); MESES_L.push(MESES_L[i] + ' (otro sí)'); }
 const $ = (s) => document.querySelector(s);
 const fmtCOP = (n) => '$' + Math.round(n || 0).toLocaleString('es-CO');
 const fmtN = (n) => (n || 0).toLocaleString('es-CO');
@@ -603,6 +606,8 @@ function preparar() {
   const lista = [...anios].sort((a, b) => b - a);
   $('#fAnio').innerHTML = lista.map((a) => `<option>${a}</option>`).join('');
   st.anio = D.ultima?.anio || lista[0];
+  const hoyA = new Date();
+  if (st.anio === hoyA.getFullYear() && lista.includes(st.anio - 1) && mesesOtrosi(st.anio - 1) >= hoyA.getMonth() + 1) st.anio -= 1;
   $('#fAnio').value = st.anio;
   const tipos = [...new Set(D.contratos.map((c) => tipoDe(c.contrato)))].sort();
   $('#fTipo').innerHTML += tipos.map((t) => `<option>${esc(t)}</option>`).join('');
@@ -614,30 +619,52 @@ function preparar() {
   st.meses = []; // vacío = todos los meses
 }
 const tipoDe = (c) => (c.match(/^[A-Z]+(?:-[A-Z]+)?(?=-\d)/) || [c.split('-')[0]])[0];
+// mes de la vista del año → [año, mes] reales (13 = enero del año siguiente) y la clave «año-mes» de los índices
+const real = (anio, m) => { const t = anio * 12 + (m - 1); return [Math.floor(t / 12), (t % 12) + 1]; };
+const clave = (anio, m) => real(anio, m).join('-');
+// meses de otrosí de la vigencia `anio` (los contratos que terminaban en diciembre de ese año y siguen hasta fin_otrosi)
+function mesesOtrosi(anio) {
+  let n = 0;
+  for (const c of D?.contratos || []) {
+    if (!c.fin_otrosi || !String(c.fin || '').startsWith(anio + '-')) continue;
+    const [a, m] = c.fin_otrosi.split('-').map(Number);
+    n = Math.max(n, (a - anio) * 12 + m - 12);
+  }
+  return n;
+}
+// meses de otrosí de UN contrato (los que van después de su fin)
+const otrosiDe = (c) => { if (!c.fin_otrosi || !c.fin) return 0; const a = new Date(c.fin + 'T00:00'), b = new Date(c.fin_otrosi + 'T00:00');
+  return Math.max(0, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()); };
+// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1; los meses del otrosí solo si esa cápita está dentro del otrosí
+const aplicaAt = (m) => m <= 12 || m + 1 <= 12 + mesesOtrosi(st.anio);
+const vigAt = (c, anio, m) => vigente(c, anio, m) && (m <= 12 || vigente(c, anio, m + 1));
 
-function vigente(c, anio, mes) {
+function vigente(c, anio, mes) {   // mes 13, 14… = año siguiente (Date lo resuelve solo)
   const ini = c.inicio ? new Date(c.inicio + 'T00:00') : null;
-  const fin = c.fin ? new Date(c.fin + 'T00:00') : null;
+  const finTxt = c.fin_otrosi || c.fin;
+  const fin = finTxt ? new Date(finTxt + 'T00:00') : null;
   const pIni = new Date(anio, mes - 1, 1), pFin = new Date(anio, mes, 0);
   return (!ini || ini <= pFin) && (!fin || fin >= pIni);
 }
 function estado(c, anio, mes) {
-  const regs = (D.idx[c.contrato]?.[anio + '-' + mes] || []).filter((r) => !st.reg || r.regimen === st.reg);
+  const regs = (D.idx[c.contrato]?.[clave(anio, mes)] || []).filter((r) => !st.reg || r.regimen === st.reg);
   if (regs.length) return { k: 'ok', regs, valor: regs.reduce((s, r) => s + (r.valor || 0), 0), c, anio, mes };
   if (!vigente(c, anio, mes)) return { k: 'na' };
-  const porReg = D.cons[c.contrato + '|' + anio + '-' + mes] || {};
+  const porReg = D.cons[c.contrato + '|' + clave(anio, mes)] || {};
   const qs = st.reg ? [porReg[st.reg]].filter(Boolean) : Object.values(porReg);
   if (!qs.length) return { k: 'nc' };
   const ok = qs.find((q) => !String(q.resultado).startsWith('ERROR'));
   if (!ok) return { k: 'err', q: qs[0] };
   return { k: 'no', q: ok };
 }
-const ripsUrl = (contrato, anio, mes, regimen, formato, por = 'capita') =>
-  `/api/rips?${new URLSearchParams({ contrato, anio, mes, regimen, formato, por })}`;
+const ripsUrl = (contrato, anio, mes, regimen, formato, por = 'capita') => {
+  const [a, m] = real(+anio, +mes);   // mes 13, 14… (otrosí) = año siguiente
+  return `/api/rips?${new URLSearchParams({ contrato, anio: a, mes: m, regimen, formato, por })}`;
+};
 // varios meses elegidos → un solo RIPS por régimen con las atenciones de todos esos meses (solo descarga)
 function unificado(c, meses) {
   if (!puede('descargar_rips') || meses.length < 2) return '';
-  const con = (rg) => meses.filter((m) => (D.idxAt[c.contrato]?.[st.anio + '-' + m] || []).some((r) => (r.regimen || 'RS') === rg));
+  const con = (rg) => meses.filter((m) => (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).some((r) => (r.regimen || 'RS') === rg));
   const regs = ['RS', 'RC'].filter((rg) => (!st.reg || st.reg === rg) && con(rg).length > 1);
   if (!regs.length) return '';
   const url = (rg, f) => `/api/rips?${new URLSearchParams({ contrato: c.contrato, anio: st.anio, regimen: rg, formato: f, meses: con(rg).join(',') })}`;
@@ -669,7 +696,7 @@ function botonesRips(contrato, anio, mes, regimen, por = 'capita') {
   return `<span class="dl"><a href="${ripsUrl(contrato, anio, mes, r, 'txt', por)}" title="Descargar RIPS${etq} original (TXT)">TXT</a><a href="${ripsUrl(contrato, anio, mes, r, 'json', por)}" title="Descargar RIPS${etq} en JSON (Res. 2275)">JSON</a></span>`;
 }
 // mes de ATENCIÓN m: su RIPS llega con la cápita de m+1; mientras esa cápita esté en plazo, no es faltante
-function atencionEnPlazo(m) { return m === 12 ? false : enPlazo(m + 1); }
+function atencionEnPlazo(m) { return m + 1 > 12 + mesesOtrosi(st.anio) && m >= 12 ? false : enPlazo(m + 1); }
 function filtrados() {
   const t = st.texto.toLowerCase();
   // si el texto es exactamente un número de contrato, solo ese contrato
@@ -690,6 +717,9 @@ function mesesActivos() {
   for (let m = 1; m <= Math.min(12, lim); m++) {
     if (D.contratos.some((c) => vigente(c, st.anio, m)) || D.registros.some((r) => r.periodo_anio == st.anio && r.periodo_mes == m)) out.push(m);
   }
+  // otrosí: enero, febrero… del año siguiente (13, 14…) se radican con los contratos de esta vigencia
+  const limO = (hoy.getFullYear() - st.anio) * 12 + hoy.getMonth() + 1;   // 13 = enero del año siguiente
+  for (let m = 13; m <= 12 + mesesOtrosi(st.anio) && m <= limO; m++) out.push(m);
   return out.length ? out : [hoy.getMonth() + 1];
 }
 
@@ -719,22 +749,25 @@ function periodoDatos(meses, anio) {
   if (!m.length) return '';
   const tramos = [];
   for (const x of m) { const t = tramos[tramos.length - 1]; if (t && x === t[1] + 1) t[1] = x; else tramos.push([x, x]); }
-  const n = (x) => MESES_L[x - 1].toLowerCase();
+  const hayOtrosi = m.some((x) => x > 12);   // meses 13, 14… = año siguiente (otrosí)
+  const n = (x) => { const [a, mm] = real(anio, x); return MESES_L[mm - 1].toLowerCase() + (hayOtrosi ? ' de ' + a : ''); };
   const txt = tramos.map(([a, b]) => (a === b ? n(a) : `${n(a)} a ${n(b)}`));
-  const r = (txt.length > 1 ? txt.slice(0, -1).join(', ') + ' y ' + txt[txt.length - 1] : txt[0]) + ' de ' + anio;
+  const r = (txt.length > 1 ? txt.slice(0, -1).join(', ') + ' y ' + txt[txt.length - 1] : txt[0]) + (hayOtrosi ? ' (con otrosí)' : ' de ' + anio);
   return r[0].toUpperCase() + r.slice(1);
 }
 const periodoFrec = () => (FR?.meses_datos?.length ? periodoDatos(FR.meses_datos, FR.anio || st.anio) : periodoTxt());
 function periodoTxt() {
   const m = [...st.meses].sort((a, b) => a - b);
-  if (!m.length) return 'todos los meses ' + st.anio;
+  if (!m.length) return 'todos los meses ' + st.anio + (mesesOtrosi(st.anio) ? ' (con otrosí)' : '');
+  if (m.some((x) => x > 12)) return periodoDatos(m, st.anio);
   if (m.length === 1) return MESES_L[m[0] - 1] + ' ' + st.anio;
   const seguidos = m.every((x, i) => i === 0 || x === m[i - 1] + 1);
   return (seguidos ? `${MESES_L[m[0] - 1]} a ${MESES_L[m[m.length - 1] - 1]}` : m.map((x) => MESES[x - 1]).join(', ')) + ' ' + st.anio;
 }
 
 function estadoAt(c, anio, m) {
-  const regs = (D.idxAt[c.contrato]?.[anio + '-' + m] || []).filter((r) => !st.reg || r.regimen === st.reg);
+  if (m > 12 && !vigAt(c, anio, m)) return { k: 'na' };
+  const regs = (D.idxAt[c.contrato]?.[clave(anio, m)] || []).filter((r) => !st.reg || r.regimen === st.reg);
   const enPl = atencionEnPlazo(m);
   if (regs.length) return { k: 'ok', regs, valor: regs.reduce((s, r) => s + (r.valor || 0), 0), enPlazo: enPl };
   if (!vigente(c, anio, m)) return { k: 'na' };
@@ -746,7 +779,7 @@ function renderKpis(lista, meses) {
   // Tablero = MES DE ATENCIÓN (igual que la tabla): ¿llegó el RIPS con las atenciones de ese mes?
   let exig = 0, ok = 0, no = 0, plazo = 0, adelantados = 0, valor = 0, regs = 0;
   const conRad = new Set(), conPend = new Set();
-  for (const c of lista) for (const m of selMeses(meses)) {
+  for (const c of lista) for (const m of selMeses(meses).filter(aplicaAt)) {
     const e = estadoAt(c, st.anio, m);
     if (e.k === 'na') continue;
     if (e.k === 'plazo') { plazo++; continue; }
@@ -769,7 +802,7 @@ function renderKpis(lista, meses) {
 let chartPrev = {};   // altura anterior de cada mes, para animar desde ahí
 function renderChart(lista, meses) {
   // la gráfica muestra solo los meses elegidos ("Todos" = todos los meses)
-  const visibles = selMeses(meses);
+  const visibles = selMeses(meses).filter(aplicaAt);
   const datos = visibles.map((m) => {
     let vig = 0, ok = 0, valor = 0, plazo = 0;
     for (const c of lista) {
@@ -840,8 +873,8 @@ function renderTabla(lista, meses) {
   let html = '';
   if (st.tab === 'matriz') {
     // CONTRATOS × MES DE ATENCIÓN: lo que trae el RIPS por dentro (sin valores de factura); solo los meses elegidos arriba
-    meses = selMeses(meses);
-    const tiene = (c, m) => (D.idxAt[c.contrato]?.[st.anio + '-' + m] || []).some((r) => !st.reg || r.regimen === st.reg);
+    meses = selMeses(meses).filter(aplicaAt);
+    const tiene = (c, m) => (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).some((r) => !st.reg || r.regimen === st.reg);
     // los contratos con RIPS van primero; los que no tienen nada en los meses elegidos, al final
     lista = [...lista].sort((a, b) => meses.filter((m) => tiene(b, m)).length - meses.filter((m) => tiene(a, m)).length);
     // solo cuando se elige un mes puntual cuyo RIPS aún está en plazo y faltan contratos: una línea corta que explica la columna vacía
@@ -855,7 +888,7 @@ function renderTabla(lista, meses) {
       const fila = [c.contrato, c.prestador, c.municipio];
       const celdas = meses.map((m) => {
         const mesCel = `<span class="mes-cel">${MESES[m - 1]}</span>`;   // el mes en cada celda, para no perderse al desplazar
-        const regs = (D.idxAt[c.contrato]?.[st.anio + '-' + m] || []).filter((r) => !st.reg || r.regimen === st.reg);
+        const regs = (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).filter((r) => !st.reg || r.regimen === st.reg);
         if (regs.length) {
           const porReg = {};
           for (const r of regs) (porReg[r.regimen || 'RS'] ??= []).push(r);
@@ -869,9 +902,9 @@ function renderTabla(lista, meses) {
           fila.push(Object.entries(porReg).map(([rg, l]) => `${rg}: ${l.reduce((x, r) => x + (r.n_usuarios || 0), 0)} usuarios / ${l.reduce((x, r) => x + (r.n_servicios || 0), 0)} servicios`).join(' · '));
           return `<td><div class="celda">${mesCel}${lineas.join('')}</div></td>`;
         }
-        if (!vigente(c, st.anio, m)) { fila.push('Fuera de vigencia'); return `<td><div class="celda">${mesCel}<span class="st na">—</span></div></td>`; }
+        if (!vigAt(c, st.anio, m)) { fila.push('Fuera de vigencia'); return `<td><div class="celda">${mesCel}<span class="st na">—</span></div></td>`; }
         if (atencionEnPlazo(m)) { fila.push('En plazo'); return `<td><div class="celda">${mesCel}<span class="st nc" title="Su RIPS llega con la cápita de ${MESES_L[m % 12]}, aún en plazo">⏳</span></div></td>`; }
-        const capK = (m === 12 ? st.anio + 1 : st.anio) + '-' + (m === 12 ? 1 : m + 1);
+        const capK = clave(st.anio, m + 1);
         const anulados = (D.noVigIdx[c.contrato]?.[capK] || []).filter((x) => (!st.reg || x.regimen === st.reg) && /^(CONSULTAS|OTROS)/.test(x.fuente || ''));
         if (anulados.length) {
           const tipA = `RIPS con atenciones de ${MESES_L[m - 1]} anulado en el SIE y aún sin nuevo cargue: ${anulados.map((x) => `${x.regimen || 'RS'} recepción ${x.recepcion} (${fmtN(x.n_usuarios || 0)} usuarios, cargada ${_dia(x.fecha_recepcion)}, dejó de estar radicada el ${_dia(x.ultima_vez)})`).join('; ')}`;
@@ -919,7 +952,9 @@ function renderTabla(lista, meses) {
   } else if (st.tab === 'det') {
     const set = new Set(lista.map((c) => c.contrato));
     const ms = new Set(selMeses(meses));
-    const regs = D.registros.filter((r) => set.has(r.contrato) && r.periodo_anio == st.anio && ms.has(r.periodo_mes) && (!st.reg || r.regimen === st.reg));
+    const nOs = mesesOtrosi(st.anio);
+    const mesVista = (r) => (r.periodo_anio == st.anio ? r.periodo_mes : r.periodo_anio == st.anio + 1 && r.periodo_mes <= nOs ? 12 + r.periodo_mes : 0);
+    const regs = D.registros.filter((r) => set.has(r.contrato) && ms.has(mesVista(r)) && (!st.reg || r.regimen === st.reg));
     filasCsv = [['Contrato', 'Régimen', 'Recepción RIPS', 'IPS', 'Fecha recepción', 'Periodo', 'Atención desde', 'Atención hasta', 'N° radicación', 'Valor', 'Fuente']];
     html = `<p class="sub" style="margin-top:0">${regs.length} radicaciones con periodo de atención en <b>${periodoTxt()}</b>.</p>
       <table><thead><tr><th>Contrato</th><th>Régimen</th><th>Recepción</th><th>IPS</th><th>Fecha recepción</th><th>Atención</th><th>N° radicación</th><th class="num">Valor AF</th><th>Fuente periodo</th><th>RIPS</th></tr></thead><tbody>` +
@@ -968,6 +1003,7 @@ function enPlazo(m) {
 // análisis mes a mes de un contrato: tope mensual, radicado, exceso (desviación) y saldo por radicar
 function analisisContrato(c, mesesSel) {
   const valor = numCOP(c.valor_contrato), mv = mesesVigencia(c), tope = valor / mv;
+  const extra = otrosiDe(c), valorOtrosi = tope * extra;   // otrosí: sus meses van al mismo tope mensual del contrato
   const meses = mesesSel.filter((m) => vigente(c, st.anio, m));
   const filas = meses.map((m) => {
     const e = estado(c, st.anio, m);
@@ -992,20 +1028,21 @@ function analisisContrato(c, mesesSel) {
   const exigibles = filas.filter((f) => !f.plazo);
   const esperado = tope * exigibles.length, radicado = filas.reduce((s, f) => s + f.rad, 0);
   const radAnio = Object.values(D.idx[c.contrato] || {}).flat()
-    .filter((r) => r.periodo_anio == st.anio && (!st.reg || r.regimen === st.reg)).reduce((s, r) => s + (r.valor || 0), 0);
+    .filter((r) => (r.periodo_anio == st.anio || (r.periodo_anio == st.anio + 1 && r.periodo_mes <= extra)) && (!st.reg || r.regimen === st.reg))
+    .reduce((s, r) => s + (r.valor || 0), 0);
   // saldo del contrato: valor − todo lo radicado en la vigencia; "falta" = lo que costarían al tope los meses que aún no tienen factura
   let radC = 0, mesesConRad = 0;
   for (const regs of Object.values(D.idx[c.contrato] || {})) {
     const v = regs.filter((r) => !st.reg || r.regimen === st.reg);
     if (v.length) { mesesConRad++; radC += v.reduce((s, r) => s + (r.valor || 0), 0); }
   }
-  const saldoC = valor - radC, falta = tope * Math.max(0, mv - mesesConRad);
-  return { c, valor, mv, tope, meses, filas, exigibles, esperado, radicado, radC, saldoC, falta, mesesConRad,
+  const saldoC = valor + valorOtrosi - radC, falta = tope * Math.max(0, mv + extra - mesesConRad);
+  return { c, valor, valorOtrosi, extra, mv, tope, meses, filas, exigibles, esperado, radicado, radC, saldoC, falta, mesesConRad,
     exceso: filas.reduce((s, f) => s + f.exceso, 0), saldo: filas.reduce((s, f) => s + f.saldo, 0),
     sobre: filas.filter((f) => f.exceso > 0), dentro: filas.filter((f) => f.dentro), atipicos: filas.filter((f) => f.atipico),
     duplicados: filas.filter((f) => f.dup), enPlazo: filas.filter((f) => f.plazo),
     pendientes: filas.filter((f) => !f.plazo && f.e.k !== 'ok'),
-    bajo: filas.filter((f) => f.e.k === 'ok' && f.saldo > 0), radAnio, superaContrato: radAnio > valor };
+    bajo: filas.filter((f) => f.e.k === 'ok' && f.saldo > 0), radAnio, superaContrato: radAnio > valor + valorOtrosi };
 }
 function sumar(As, clave) {
   const g = new Map();
@@ -1433,7 +1470,7 @@ function bloqueContrato(c, mesesSel, conTitulo) {
     ${conTitulo ? `<h4 class="dt-sub">${esc(c.contrato)} <small class="muted">· ${esc(c.municipio)}</small></h4>` : ''}
     <div class="dt-datos">
       <div><small>Vigencia</small><b>${esc(c.inicio)} → ${esc(c.fin)}</b><small>${A.mv} meses · ${esc(c.estado_contrato || '')}</small></div>
-      <div><small>Valor contrato</small><b>${fmtCOP(A.valor)}</b></div>
+      <div><small>Valor contrato</small><b>${fmtCOP(A.valor)}</b>${A.extra ? `<small>+ otrosí ${A.extra} mes(es) hasta ${esc(c.fin_otrosi)} al tope mensual: ${fmtCOP(A.valorOtrosi)}</small>` : ''}</div>
       <div><small>Saldo del contrato</small><b class="${A.saldoC < 0 ? 'desv-neg' : ''}">${signoS(A.saldoC)}</b><small>radicado ${fmtCOP(A.radC)} (${A.valor ? (A.radC / A.valor * 100).toFixed(1) : 0}%) · ${A.mv - A.mesesConRad} mes(es) sin factura valen ${fmtCOP(A.falta)} → ${alcanceTxt(A.saldoC, A.falta)}</small></div>
       <div><small>Tope mensual</small><b>${fmtCOP(A.tope)}</b><small>hasta ${fmtCOP(A.tope * (1 + repMargen / 100))} con ±${repMargen}%</small></div>
       <div><small>Esperado exigible</small><b>${fmtCOP(A.esperado)}</b><small>${A.exigibles.length} mes(es)</small></div>
@@ -1500,7 +1537,7 @@ const MODALIDADES = { '01': 'Intramural', '02': 'Extramural unidad móvil', '03'
   '06': 'Telemedicina interactiva', '07': 'Telemedicina no interactiva', '08': 'Telemedicina telexperticia', '09': 'Telemedicina telemonitoreo' };
 const conModalidad = (m) => ['3280', 'asis', 'todos', 'dx'].includes(m);   // medicamentos no traen modalidad en el RIPS
 async function renderFrecuencia(lista, mesesTodos) {
-  const meses = selMeses(mesesTodos);
+  const meses = selMeses(mesesTodos).filter(aplicaAt);   // meses de atención (los del otrosí solo si su cápita cae en él)
   const tipos = [...new Set(D.contratos.map((c) => tipoDe(c.contrato)))].sort();
   const clave = [frTipo, st.anio, meses.join(','), st.reg, frModalidad].join('|');
   if (clave !== frClave && !frCargando) {
@@ -2479,7 +2516,8 @@ let jobsPrev = {}, jobsTimer = null, abiertos = new Set();
 function renderMesesConsulta() {
   const hoy = new Date(), lim = st.anio < hoy.getFullYear() ? 12 : hoy.getMonth() + 1;
   const sel = selMeses(mesesActivos());
-  $('#cMeses').innerHTML = Array.from({ length: lim }, (_, i) => i + 1).map((m) =>
+  const limO = Math.min(12 + mesesOtrosi(st.anio), (hoy.getFullYear() - st.anio) * 12 + hoy.getMonth() + 1);   // otrosí: 13, 14…
+  $('#cMeses').innerHTML = [...Array.from({ length: lim }, (_, i) => i + 1), ...Array.from({ length: Math.max(0, limO - 12) }, (_, i) => 13 + i)].map((m) =>
     `<label><input type="checkbox" value="${m}" ${sel.includes(m) ? 'checked' : ''}><span>${MESES[m - 1]}</span></label>`).join('');
 }
 function sincronizarConsulta() { if (D && $('#cMeses')) renderMesesConsulta(); }
@@ -2580,16 +2618,22 @@ $('#btnConsultar').onclick = async () => {
   const contratos = alc === 'todos' ? [] : filtrados().map((c) => c.contrato);
   if (alc !== 'todos' && !contratos.length) return alert('No hay contratos con el filtro actual.');
   const n = contratos.length || D.contratos.length;
-  if (!confirm(`Consultar en el SIE ${n} contrato(s), régimen ${regimenes.join(' y ')}, para ${meses.map((m) => MESES_L[m - 1]).join(', ')} ${st.anio}?`)) return;
+  if (!confirm(`Consultar en el SIE ${n} contrato(s), régimen ${regimenes.join(' y ')}, para ${periodoDatos(meses, st.anio)}?`)) return;
   const b = $('#btnConsultar'); b.disabled = true; b.textContent = 'Enviando…';
   try {
     const catalogo = D.contratos.map(({ contrato, prestador, nit, municipio, inicio, fin, estado_contrato, valor_contrato }) =>
       ({ contrato, prestador, nit, municipio, inicio, fin, estado_contrato, valor_contrato }));
-    const r = await fetch('/api/consultas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ anio: st.anio, meses, contratos, catalogo, regimenes, sin_soportes: false }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.detail || j.error || r.status);
-    $('#cAviso').textContent = j.duplicada ? 'Ya había una consulta igual en curso; se muestra abajo.' : 'Consulta enviada. Verás el avance abajo.';
+    // los meses del otrosí (13, 14…) son enero, febrero… del año siguiente: van en una consulta de ese año
+    const envios = [[st.anio, meses.filter((m) => m <= 12)], [st.anio + 1, meses.filter((m) => m > 12).map((m) => m - 12)]].filter(([, ms]) => ms.length);
+    let dup = 0;
+    for (const [anio, ms] of envios) {
+      const r = await fetch('/api/consultas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ anio, meses: ms, contratos, catalogo, regimenes, sin_soportes: false }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || j.error || r.status);
+      if (j.duplicada) dup++;
+    }
+    $('#cAviso').textContent = dup === envios.length ? 'Ya había una consulta igual en curso; se muestra abajo.' : `Consulta${envios.length > 1 ? 's' : ''} enviada${envios.length > 1 ? 's' : ''}. Verás el avance abajo.`;
   } catch (e) { alert('No se pudo enviar: ' + e.message); }
   b.disabled = false; b.textContent = '▶ Consultar en SIE';
   cargarJobs();

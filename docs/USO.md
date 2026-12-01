@@ -121,6 +121,14 @@ cd bot
 | `--oculto` | Navegador sin ventana |
 | `--no-publicar` | No sube nada al dashboard |
 
+## Otrosí (contratos 2026 hasta febrero de 2027)
+Los contratos 2026 terminan el 31-dic-2026, pero por otrosí se radican hasta **febrero de 2027** (última fecha
+de radicación). En el año 2026 del tablero, después de diciembre salen **«Enero (otro sí)»** y **«Febrero (otro
+sí)»**; la consulta automática los sigue consultando y en «Consultar en el SIE» se pueden marcar. En el Tablero
+(meses de atención) las atenciones de diciembre llegan con la radicación de enero y «Enero (otro sí)» con la de
+febrero. En el Reporte esos meses van al mismo tope mensual del contrato. Se cambia en `bot/otrosi.json`
+(p. ej. `{"2026": "2027-03"}` si el otrosí se alarga a marzo) y se despliega.
+
 ## Cómo se decide el periodo (mes de cápita) — modelo VENCIDO
 
 La cápita se radica vencida: **la radicación de cada mes trae el RIPS de las atenciones del

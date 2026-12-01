@@ -250,7 +250,7 @@ class Frecuencia:
         with closing(sqlite3.connect(hist)) as con:
             for contrato, meta in contratos.items():
                 for m in meses:   # mes de atención m → cápita m+1
-                    a_cap, m_cap = (anio + 1, 1) if m == 12 else (anio, m + 1)
+                    a_cap, m_cap = divmod(anio * 12 + m, 12)[0], divmod(anio * 12 + m, 12)[1] + 1   # cápita = atención + 1 (13 = enero del año siguiente)
                     sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                            "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') "
                            "AND estado NOT LIKE 'NO VIGENTE%'")
@@ -341,7 +341,7 @@ class Frecuencia:
         limpio = lambda x: re.sub(r"[^A-Za-z0-9._-]", "_", str(x)).strip("_") or "sin_nombre"
         rutas = []
         for m in meses:   # mes de atención m → cápita m+1 (sin los RIPS en cero)
-            a_cap, m_cap = (anio + 1, 1) if m == 12 else (anio, m + 1)
+            a_cap, m_cap = divmod(anio * 12 + m, 12)[0], divmod(anio * 12 + m, 12)[1] + 1   # cápita = atención + 1 (13 = enero del año siguiente)
             sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                    "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') AND estado NOT LIKE 'NO VIGENTE%'")
             params = [contrato, a_cap, m_cap]

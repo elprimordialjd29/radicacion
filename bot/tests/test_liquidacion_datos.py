@@ -126,6 +126,34 @@ def test_corrida_parcial_muestra_la_ultima_completa():
     assert k["avisos"] == ["aviso completa"]
 
 
+def test_otrosi_enero_y_febrero_del_anio_siguiente():
+    # bot/otrosi.json: {"2026": "2027-02"} → los contratos 2026 que terminan en diciembre se radican hasta febrero 2027
+    assert LD.meses_otrosi("PMS-44001-2026-30", "2026-12-31", 2026) == 2
+    assert LD.meses_otrosi("PMS-44001-2026-30", "2026-10-31", 2026) == 0     # terminó antes de diciembre: sin otrosí
+    assert LD.meses_otrosi("PMS-44001-2027-30", "2027-12-31", 2027) == 0     # vigencia sin otrosí
+    con = _bd()
+    _pref(con, 1900, "LIQUIDACION SUBSIDIADO DICIEMBRE 2026", "2026/12/01", {"PMS-44001-2026-30": (100, 5)})
+    _pref(con, 1950, "LIQUIDACION SUBSIDIADO ENERO 2027", "2027/01/01", {"PMS-44001-2026-30": (110, 5), "PMS-1-2027-1": (9, 1)})
+    _pref(con, 1960, "LIQUIDACION SUBSIDIADO FEBRERO 2027", "2027/02/01", {"PMS-44001-2026-30": (120, 5)})
+    _pref(con, 1970, "LIQUIDACION SUBSIDIADO MARZO 2027", "2027/03/01", {"PMS-44001-2026-30": (130, 5)})
+    cat = [{"contrato": "PMS-44001-2026-30", "fin": "2026-12-31"}, {"contrato": "PMS-1-2027-1", "fin": "2027-12-31"}]
+    j = LD.armar(con, cat, 2026)
+    rs = j["liq"]["PMS-44001-2026-30"]["RS"]
+    assert rs["12"]["p"] == 1900 and rs["13"]["p"] == 1950 and rs["14"]["p"] == 1960 and "15" not in rs
+    assert j["pref"]["1950"]["m"] == 13 and "1970" not in j["pref"]
+    assert "PMS-1-2027-1" not in j["liq"]        # el contrato 2027 no entra en la vista 2026
+
+
+def test_marcar_vigentes_solo_en_los_anios_vistos():
+    con = _bd()
+    _pref(con, 30, "LIQUIDACION SUBSIDIADO MAYO 2026", "2026/05/01", {"PMS-1-2026-1": (100, 5)})
+    _pref(con, 31, "LIQUIDACION SUBSIDIADO ENERO 2027", "2027/01/01", {"PMS-1-2026-1": (100, 5)})
+    _pref(con, 32, "LIQUIDACION SUBSIDIADO FEBRERO 2027 ANULADA", "2027/02/01", {"PMS-1-2026-1": (100, 5)})
+    LD.marcar_vigentes(con, {31})     # una corrida que solo vio prefacturas de 2027
+    vig = dict(con.execute("SELECT consecutivo, vigente FROM prefacturas"))
+    assert vig == {30: 1, 31: 1, 32: 0}   # la de 2026 no se apaga; la 32 (2027) ya no salió en el SIE
+
+
 def test_validar():
     con = _bd()
     _pref(con, 20, "LIQUIDACION SUBSIDIADO JUNIO 2026", "2026/06/01", {"PMS-1": (100, 5)})

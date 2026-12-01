@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.0 — 2026-12-01
+- **Otrosí de los contratos 2026: se consultan y radican hasta febrero de 2027** (última fecha de radicación).
+  Se configura en `bot/otrosi.json` (`{"2026": "2027-02"}`); aplica a los contratos 2026 que terminan el 31-dic.
+  - La consulta automática de enero y febrero de 2027 **sigue consultando los contratos 2026** (antes los habría
+    tomado como fuera de vigencia y no los habría buscado en el SIE).
+  - En el año 2026, todos los módulos muestran después de diciembre **«Enero (otro sí)»** y **«Febrero (otro
+    sí)»** (meses de cápita/radicación; en el Tablero, por mes de atención: diciembre llega con la radicación de
+    enero y «Enero (otro sí)» con la de febrero). Durante el otrosí el tablero abre en 2026.
+  - «Consultar en el SIE» deja marcar «Ene (otro sí)» y «Feb (otro sí)» (se envían como consulta de 2027).
+  - Reporte: esos meses van al mismo tope mensual del contrato; el saldo del contrato suma el otrosí (meses ×
+    tope) sin cambiar el valor del Excel. Descargas de RIPS, unificado, Frecuencia de uso y Liquidación LMA
+    entienden los meses del otrosí.
+- Liquidación LMA: una actualización completa solo da por anuladas las prefacturas de los años que vio (con el
+  otrosí, una corrida de 2027 no apaga las de 2026).
+
 ## 0.18.3 — 2026-12-01
 - La barra de arriba de las tablas anchas ahora **se ve siempre**: la dibuja la página (en Mac el sistema
   escondía la barra hasta que uno se desplazaba). Tiene **flechas ‹ ›** que corren la tabla casi un ancho de

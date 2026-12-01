@@ -175,6 +175,17 @@ RE_PROG = re.compile(r"\[(\d+)/(\d+)\]\s+(\S+)")
 RE_TOTAL = re.compile(r"se consultan (\d+)\)")
 
 
+def real(anio, m):
+    """Mes de la vista del año de la vigencia → (año, mes) reales: 13 = enero del año siguiente (otrosí), 14 = febrero…"""
+    t = anio * 12 + (m - 1)
+    return t // 12, t % 12 + 1
+
+
+def capita_de(anio, m):
+    """Mes de atención m (1-24) → mes de cápita en que llega su RIPS (modelo vencido: el mes siguiente)."""
+    return real(anio, m + 1)
+
+
 def tipo_de(r):
     return (r["tipo"] if "tipo" in r.keys() else None) or "radicacion"
 
@@ -462,7 +473,7 @@ def frecuencia(tipo: str, anio: int, meses: str, regimen: str = "", modalidad: s
         lista = sorted({int(m) for m in meses.split(",") if m.strip()})
     except ValueError:
         raise HTTPException(400, "meses inválidos")
-    if not lista or any(m < 1 or m > 12 for m in lista):
+    if not lista or any(m < 1 or m > 24 for m in lista):   # 13, 14… = meses del otrosí (año siguiente)
         raise HTTPException(400, "meses inválidos")
     regimen = regimen.upper() if regimen.upper() in ("RS", "RC") else ""
     hist = BOT / "historial.db"
@@ -690,16 +701,18 @@ def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: st
         mes = int(mes)
     except ValueError:
         raise HTTPException(400, "Falta el mes")
+    if mes < 1 or mes > 24:
+        raise HTTPException(400, "Mes inválido")
     if por == "atencion":
         # por MES DE LAS ATENCIONES del RIPS (modelo vencido: mes de cápita - 1); excluye los RIPS en cero
-        a_cap, m_cap = (anio + 1, 1) if mes == 12 else (anio, mes + 1)
+        a_cap, m_cap = capita_de(anio, mes)
         sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') AND estado NOT LIKE 'NO VIGENTE%'")
         params = [contrato, a_cap, m_cap]
     else:
         sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                "AND periodo_mes=? AND estado NOT LIKE 'NO VIGENTE%'")
-        params = [contrato, anio, mes]
+        params = [contrato, *real(anio, mes)]
     if regimen:
         sql += " AND regimen=?"
         params.append(regimen.upper())
@@ -714,7 +727,8 @@ def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: st
     if not archivos:
         raise HTTPException(404, "No hay soportes descargados para ese periodo")
 
-    base = f"RIPS_{_limpio(contrato)}_{'atenciones_' if por == 'atencion' else ''}{anio}-{mes:02d}"
+    a_r, m_r = real(anio, mes)
+    base = f"RIPS_{_limpio(contrato)}_{'atenciones_' if por == 'atencion' else ''}{a_r}-{m_r:02d}"
     def nombre(rec, reg):
         return f"{base}_{reg or 'NA'}_rec{_limpio(rec)}.{formato}"
 
@@ -750,7 +764,7 @@ def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
         lista = sorted({int(m) for m in meses.split(",") if m.strip()})
     except ValueError:
         raise HTTPException(400, "meses inválidos")
-    if not lista or any(m < 1 or m > 12 for m in lista):
+    if not lista or any(m < 1 or m > 24 for m in lista):   # 13, 14… = meses del otrosí (año siguiente)
         raise HTTPException(400, "meses inválidos")
     regimen = regimen.upper()
     if regimen not in ("RS", "RC"):
@@ -759,7 +773,7 @@ def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
     textos, incluidos = [], []
     with closing(sqlite3.connect(hist)) as con:
         for m in lista:   # mes de atención m → viene en la cápita de m+1
-            a_cap, m_cap = (anio + 1, 1) if m == 12 else (anio, m + 1)
+            a_cap, m_cap = capita_de(anio, m)
             filas = ultimos_por_regimen(con.execute(   # si volvió a cargar ese mes: solo el último cargue
                 "SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                 "AND periodo_mes=? AND regimen=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') "
@@ -772,8 +786,8 @@ def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
     if not textos:
         raise HTTPException(404, "No hay RIPS con atenciones en esos meses")
     plano = rips_json.unir_planos(textos)
-    nombre = (f"RIPS_{_limpio(contrato)}_atenciones_{anio}-{min(incluidos):02d}_a_{anio}-{max(incluidos):02d}"
-              f"_{regimen}_unificado.{formato}")
+    (a1, m1), (a2, m2) = real(anio, min(incluidos)), real(anio, max(incluidos))
+    nombre = f"RIPS_{_limpio(contrato)}_atenciones_{a1}-{m1:02d}_a_{a2}-{m2:02d}_{regimen}_unificado.{formato}"
     if formato == "json":
         d = rips_json.a_json(plano)
         datos = json.dumps(d[0] if len(d) == 1 else d, ensure_ascii=False, indent=1).encode("utf-8")

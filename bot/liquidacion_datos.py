@@ -236,8 +236,13 @@ def guardar_busqueda(con, contrato, consecutivos, ahora):
 
 def marcar_vigentes(con, vistos):
     """Solo tras una corrida completa (todos los contratos consultados sin error): la prefactura que ya no
-    sale en ninguna búsqueda (se anuló o se reversó en el SIE) deja de contarse."""
-    con.execute("UPDATE prefacturas SET vigente=0")
+    sale en ninguna búsqueda (se anuló o se reversó en el SIE) deja de contarse. Solo se revisan los años de
+    las prefacturas que salieron en esta corrida (con el otrosí, una corrida de 2027 no apaga las de 2026)."""
+    anios = {a for (a,) in con.execute(
+        f"SELECT DISTINCT anio FROM prefacturas WHERE consecutivo IN ({','.join('?' * len(vistos))})", list(vistos))
+        if a} if vistos else set()
+    for a in anios:
+        con.execute("UPDATE prefacturas SET vigente=0 WHERE anio=?", (a,))
     con.executemany("UPDATE prefacturas SET vigente=1 WHERE consecutivo=?", [(k,) for k in vistos])
 
 
@@ -278,29 +283,59 @@ def validar(con, listados, descargadas, catalogo=None):
 
 
 # ------------------------------------------------------------------ JSON para la pestaña
+OTROSI = BASE / "otrosi.json"
+
+
+def meses_otrosi(contrato, fin, anio):
+    """Meses de otrosí (bot/otrosi.json, p. ej. {"2026": "2027-02"} → 2) de un contrato de la vigencia `anio` que
+    termina en diciembre: esos meses del año siguiente se radican con el contrato («Enero (otro sí)»…)."""
+    try:
+        cfg = json.loads(OTROSI.read_text(encoding="utf-8")) if OTROSI.exists() else {}
+    except ValueError:
+        return 0
+    vig = re.search(r"-(\d{4})-\d+$", str(contrato))
+    hasta = str(cfg.get(str(anio)) or "")
+    if not vig or vig.group(1) != str(anio) or not re.fullmatch(r"\d{4}-\d{2}", hasta):
+        return 0
+    if fin and str(fin)[:7] != f"{anio}-12":
+        return 0
+    a, m = map(int, hasta.split("-"))
+    return max(0, (a - anio) * 12 + m - 12)
+
+
 def armar(con, catalogo, anio):
     """Por contrato (del listado), régimen y mes: la última prefactura que lo trae, con sus valores tal cual del
-    Excel y las liquidaciones anteriores de ese mes (las que reemplazó)."""
+    Excel y las liquidaciones anteriores de ese mes (las que reemplazó). Con otrosí, los meses del año siguiente
+    que se radican con el contrato van como 13 (enero), 14 (febrero)…"""
     cat = {c["contrato"]: c for c in catalogo}
+    otrosi = {c: meses_otrosi(c, x.get("fin"), anio) for c, x in cat.items()}
     prefs = {}
     for r in con.execute("SELECT consecutivo, descripcion, fecha_ini, fecha_fin, anio, mes, regimen, aviso, columnas, "
-                         "n_filas, vigente, primera_vez, ultima_descarga FROM prefacturas WHERE anio=?", (anio,)):
+                         "n_filas, vigente, primera_vez, ultima_descarga FROM prefacturas WHERE anio IN (?, ?)",
+                         (anio, anio + 1)):
         prefs[r[0]] = r
-    grupos = {}     # (contrato, régimen, mes) → filas de la más nueva a la más vieja
+    grupos = {}     # (contrato, régimen, mes de la vista) → filas de la más nueva a la más vieja
     nuestros = {}   # consecutivo → [contratos del listado, valor]
+    mes_vista = {}  # consecutivo → mes en la vista del año (13, 14… si es del otrosí)
     for k, contrato, nit, ips, muni, total, afil, conceptos in con.execute(
             "SELECT f.consecutivo, f.contrato, f.nit, f.ips, f.municipio, f.total, f.afiliados, f.conceptos "
             "FROM prefactura_filas f JOIN prefacturas p ON p.consecutivo=f.consecutivo "
-            "WHERE p.anio=? ORDER BY f.consecutivo DESC", (anio,)):
+            "WHERE p.anio IN (?, ?) ORDER BY f.consecutivo DESC", (anio, anio + 1)):
         if contrato not in cat:
             continue
         p = prefs[k]
+        mes = p[5]
+        if p[4] == anio + 1:   # año siguiente: solo los meses del otrosí del contrato
+            if not mes or mes > otrosi.get(contrato, 0):
+                continue
+            mes = 12 + mes
+        mes_vista[k] = mes
         n = nuestros.setdefault(k, [0, 0.0])
         n[0] += 1
         n[1] += total or 0
-        if not p[10] or not p[5] or p[6] not in ("RS", "RC"):
+        if not p[10] or not mes or p[6] not in ("RS", "RC"):
             continue   # no vigente, o sin mes / régimen: se lista en «Revisar», no se usa
-        grupos.setdefault((contrato, p[6], p[5]), []).append((k, nit, ips, muni, total, afil, conceptos))
+        grupos.setdefault((contrato, p[6], mes), []).append((k, nit, ips, muni, total, afil, conceptos))
 
     # orden de los conceptos: el de los Excel de las prefacturas usadas, de la más nueva a la más vieja
     usadas = sorted({lst[0][0] for lst in grupos.values()}, reverse=True)
@@ -348,10 +383,10 @@ def armar(con, catalogo, anio):
         "anio": anio,
         "corrida": corrida,
         "conceptos": conceptos,
-        "pref": {str(k): {"d": p[1], "fi": p[2], "ff": p[3], "m": p[5], "r": p[6], "av": p[7] or "", "vig": int(p[10] or 0),
+        "pref": {str(k): {"d": p[1], "fi": p[2], "ff": p[3], "m": mes_vista.get(k, p[5]), "r": p[6], "av": p[7] or "", "vig": int(p[10] or 0),
                           "n": nuestros.get(k, [0, 0])[0], "v": nuestros.get(k, [0, 0])[1], "uso": uso.get(k, 0),
                           "nuevo": p[11], "bajada": p[12]}
-                 for k, p in sorted(prefs.items(), reverse=True) if k in nuestros or (p[7] or "")},
+                 for k, p in sorted(prefs.items(), reverse=True) if k in nuestros or (p[4] == anio and (p[7] or ""))},
         "liq": liq,
         "info": {c: v[:3] for c, v in info.items()},
         "sin": sorted(c for c in cat if c not in liq),
