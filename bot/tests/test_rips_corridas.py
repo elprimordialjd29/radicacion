@@ -112,6 +112,77 @@ def test_motor_asistencial_no_salta_la_seccion_por_una_m_o_f_suelta():
     assert sum(veces.values()) == 17, dict(veces)            # los usuarios no se cuentan
 
 
+# ---- TXT que entrega la app (tablero, unificado y apps conectadas): sin líneas corridas
+def _igual_salvo_coma(antes, despues):
+    """¿Se lee igual? Mismos campos y valores; el único cambio permitido: la coma de un texto pasa a punto."""
+    if isinstance(antes, dict):
+        return antes.keys() == despues.keys() and all(_igual_salvo_coma(antes[k], despues[k]) for k in antes)
+    if isinstance(antes, list):
+        return len(antes) == len(despues) and all(_igual_salvo_coma(a, d) for a, d in zip(antes, despues))
+    return (antes.replace(",", ".") if isinstance(antes, str) else antes) == despues
+
+
+def test_txt_entregado_sin_lineas_corridas():
+    cuenta = Counter()
+    out = RJ.alinear_plano(TEXTO, cuenta)
+    lineas = out.split("\r\n")
+    assert MED_1C.replace("NAPROXENO 2,5%", "NAPROXENO 2.5%") in lineas
+    assert MED_3C.replace("B, NEOMICINA, BETAMETASONA,", "B. NEOMICINA. BETAMETASONA.") in lineas
+    assert MED_FOL.replace("0,5 MG", "0.5 MG") in lineas
+    assert OS_1C.replace("CURACION, 5", "CURACION. 5") in lineas
+    assert AT_1C.replace("BASICO, 20", "BASICO. 20") in lineas
+    assert MED_OK in lineas and OS_OK in lineas                       # las líneas buenas no se tocan
+    # cada línea queda con el número de campos de su sección
+    sec = RJ.leer_plano(out)
+    for clave, (_, campos, _) in RJ.SERVICIOS.items():
+        assert all(len(RJ._campos(l)) == 3 + len(campos) for l in sec.get(clave, [])), clave
+    # y se lee igual que el original: códigos, cantidades, fechas, documentos y valores idénticos
+    assert _igual_salvo_coma(RJ.a_json(TEXTO), RJ.a_json(out))
+    assert cuenta == {("MEDICAMENTOS", "arreglada"): 3, ("OTROS", "arreglada"): 2}, cuenta
+    # el unificado de varios meses también sale sin líneas corridas
+    assert RJ.alinear_plano(RJ.unir_planos([TEXTO, TEXTO])).count("NAPROXENO 2.5%") == 2
+
+
+def test_txt_arreglado_solo_cambia_las_comas_del_texto():
+    datos = TEXTO.encode("latin-1")
+    out = RJ.alinear_bytes(datos)
+    assert len(out) == len(datos)
+    dif = [i for i in range(len(datos)) if datos[i] != out[i]]
+    assert all(datos[i:i + 1] == b"," and out[i:i + 1] == b"." for i in dif)
+    assert len(dif) == 1 + 3 + 1 + 1 + 1          # naproxeno, polimixina (3), sales de hierro, curación, traslado
+
+
+def test_txt_sin_corridas_sale_identico_byte_por_byte():
+    # «Ñ», «°» y el byte 0x85 («…» en Windows-1252) deben pasar tal cual, en Latin-1 y en UTF-8
+    os_raro = OS_OK.replace("SUMINISTRO DE GASAS", "BAÑO DE ASIENTO\x85")
+    texto = plano([("USUARIOS", [f"CC,{PAC},04,1990-05-10,F,170,20001,01,NO,1,170,|"]),
+                   ("FACTURAS", ["900000001,FAC1,,,|"]), ("MEDICAMENTOS", [MED_OK]),
+                   ("OTROS SERVICIOS", [OS_OK, os_raro])])
+    for codif in ("latin-1", "utf-8"):
+        datos = texto.encode(codif)
+        assert RJ.alinear_bytes(datos) == datos, codif
+    assert RJ.alinear_bytes(b"") == b""
+
+
+def test_consulta_con_coma_en_la_autorizacion_sale_alineada():
+    con = f"FAC1,CC,{PAC},200010000001,2026-03-02 08:00,AUT,77,890201,01,01,328,11,40,Z003,,,,01,CC,2000000002,0,05,0,,5,|"
+    texto = plano([("USUARIOS", [f"CC,{PAC},04,1990-05-10,F,170,20001,01,NO,1,170,|"]),
+                   ("FACTURAS", ["900000001,FAC1,,,|"]), ("CONSULTAS", [con])])
+    assert con.replace("AUT,77", "AUT.77") in RJ.alinear_plano(texto).split("\r\n")
+
+
+def test_linea_que_no_cuadra_queda_como_vino():
+    # la coma de más está en la autorización y no en el nombre: unir el nombre dejaría la fecha fuera de su
+    # sitio → la línea se entrega tal cual vino del SIE (no se inventa nada)
+    raro = MED_OK.replace(",,,2026-03-02", ",AUT,1,,2026-03-02")
+    texto = plano([("USUARIOS", [f"CC,{PAC},04,1990-05-10,F,170,20001,01,NO,1,170,|"]),
+                   ("FACTURAS", ["900000001,FAC1,,,|"]), ("MEDICAMENTOS", [raro, MED_1C])])
+    cuenta = Counter()
+    out = RJ.alinear_plano(texto, cuenta)
+    assert raro in out.split("\r\n")
+    assert cuenta == {("MEDICAMENTOS", "no cuadra"): 1, ("MEDICAMENTOS", "arreglada"): 1}, cuenta
+
+
 if __name__ == "__main__":
     pruebas = [v for k, v in dict(globals()).items() if k.startswith("test_")]
     fallas = 0

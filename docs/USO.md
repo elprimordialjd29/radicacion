@@ -14,7 +14,7 @@ prestador, todos sus contratos. Meses: chips (varios a la vez) o rango **Desde /
 ### Pestañas del Tablero
 | Pestaña | Qué muestra |
 |---|---|
-| Atenciones por mes (RIPS) | Contrato × **mes de atención** (fechas dentro del RIPS): usuarios RS/RC, descarga TXT/JSON por mes y **Unificado** |
+| Atenciones por mes (RIPS) | Contrato × **mes de atención** (fechas dentro del RIPS): usuarios RS/RC, descarga TXT/JSON/SIE por mes y **Unificado** |
 | Pendientes | Contratos con meses vencidos sin RIPS |
 | Radicaciones | Cada radicación: recepción, factura, fechas de atención, valor, fuente del periodo |
 | Corridas | Historial de consultas al SIE |
@@ -24,10 +24,17 @@ Cada celda de Atenciones por mes lleva el nombre del mes arriba. ⏳ = aún en p
 
 ### Descarga unificada de varios meses
 1. Elige los meses (p. ej. Jul, Ago, Sep o Desde Marzo / Hasta Septiembre).
-2. Debajo de cada contrato aparece **⬇ Unificado Jul–Sep** con **RS** y **RC**, cada uno **TXT** y **JSON**.
+2. Debajo de cada contrato aparece **⬇ Unificado Jul–Sep** con **RS** y **RC**, cada uno **TXT**, **JSON** y **SIE**.
 3. El archivo trae en cada sección (consultas, procedimientos, urgencias, medicamentos, otros
    servicios…) las líneas de **todos** esos meses; usuarios sin repetir; todas las facturas.
    Nombre: `RIPS_<contrato>_atenciones_2026-07_a_2026-09_RS_unificado.txt`. Si pasa de 4 MB baja en .zip.
+
+### Botones TXT, JSON y SIE
+- **TXT**: el RIPS listo para usar. Si el SIE dejó una coma dentro de un nombre («NAPROXENO 2,5% 80 ml»), va con
+  punto («NAPROXENO 2.5% 80 ml») para que la fila no se corra al abrirla en Excel o en otra app. Nada más cambia.
+  Es el mismo que reciben las apps conectadas, como la Evaluación Asistencial.
+- **JSON**: el RIPS en el formato de la Resolución 2275.
+- **SIE**: el archivo original del SIE, idéntico. Abierto en Excel, algunas filas pueden verse corridas.
 
 ### Consultar en el SIE
 Meses de atención y contratos (filtrados o todos); el régimen es siempre **RS y RC**. La consulta

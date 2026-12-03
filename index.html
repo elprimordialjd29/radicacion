@@ -410,7 +410,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita · v0.19.1</div>
+          <div class="usr-ver">Radicación cápita · v0.20.0</div>
         </div>
       </div>
     </div>
@@ -670,7 +670,7 @@ function unificado(c, meses) {
   const url = (rg, f) => `/api/rips?${new URLSearchParams({ contrato: c.contrato, anio: st.anio, regimen: rg, formato: f, meses: con(rg).join(',') })}`;
   return `<div class="unif"><small>⬇ Unificado ${MESES[meses[0] - 1]}–${MESES[meses[meses.length - 1] - 1]}</small>${regs.map((rg) => {
     const ms = con(rg), tip = `Un solo RIPS ${rg} con las atenciones de ${ms.map((m) => MESES_L[m - 1]).join(', ')}`;
-    return `<span class="lin"><span class="rg">${rg}</span><span class="dl"><a href="${url(rg, 'txt')}" title="${tip} (TXT)">TXT</a><a href="${url(rg, 'json')}" title="${tip} (JSON)">JSON</a></span></span>`;
+    return `<span class="lin"><span class="rg">${rg}</span><span class="dl"><a href="${url(rg, 'txt')}" title="${tip} (TXT, sin líneas corridas)">TXT</a><a href="${url(rg, 'json')}" title="${tip} (JSON)">JSON</a><a href="${url(rg, 'sie')}" title="${tip} (TXT original del SIE, tal cual)">SIE</a></span></span>`;
   }).join('')}</div>`;
 }
 // fecha del CARGUE del RIPS: la de recepción del SIE, salvo que el bot lo haya visto aparecer después (volvieron a cargar
@@ -693,7 +693,7 @@ function botonesRips(contrato, anio, mes, regimen, por = 'capita') {
   if (!puede('descargar_rips')) return '';
   const r = regimen || st.reg;
   const etq = (r ? ` ${r}` : '') + (por === 'atencion' ? ` · atenciones de ${MESES_L[mes - 1]}` : '');
-  return `<span class="dl"><a href="${ripsUrl(contrato, anio, mes, r, 'txt', por)}" title="Descargar RIPS${etq} original (TXT)">TXT</a><a href="${ripsUrl(contrato, anio, mes, r, 'json', por)}" title="Descargar RIPS${etq} en JSON (Res. 2275)">JSON</a></span>`;
+  return `<span class="dl"><a href="${ripsUrl(contrato, anio, mes, r, 'txt', por)}" title="Descargar RIPS${etq} en TXT, sin líneas corridas (la coma que el SIE deja dentro de un nombre va con punto)">TXT</a><a href="${ripsUrl(contrato, anio, mes, r, 'json', por)}" title="Descargar RIPS${etq} en JSON (Res. 2275)">JSON</a><a href="${ripsUrl(contrato, anio, mes, r, 'sie', por)}" title="Descargar RIPS${etq}: TXT original del SIE, idéntico byte por byte (puede traer líneas corridas)">SIE</a></span>`;
 }
 // mes de ATENCIÓN m: su RIPS llega con la cápita de m+1; mientras esa cápita esté en plazo, no es faltante
 function atencionEnPlazo(m) { return m + 1 > 12 + mesesOtrosi(st.anio) && m >= 12 ? false : enPlazo(m + 1); }

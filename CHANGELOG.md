@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.20.0 — 2026-12-03
+- **El TXT que entrega la app ya no trae líneas corridas, y un botón nuevo baja el original del SIE.** El SIE no
+  protege las comas del nombre del medicamento u otro servicio ni las del n.º de autorización de la consulta, y
+  esas filas llegan con campos de más (ver 0.19.1). Ahora el **TXT** que sale de la app (tablero por mes, unificado
+  y `/api/rips-ext` de las apps conectadas, como la Evaluación Asistencial) cambia por **punto** la coma de ese
+  texto («NAPROXENO 2,5% 80 ml» → «NAPROXENO 2.5% 80 ml»; «POLIMIXINA B, NEOMICINA…» → «POLIMIXINA B. NEOMICINA…»),
+  y cada campo queda en su posición. Todo lo demás sale byte por byte igual: códigos, cantidades, fechas,
+  documentos, valores, codificación y saltos de línea. Si una fila arreglada no cuadra (fecha que no es fecha,
+  número que no es número o tipo de documento que no son letras), se entrega como vino.
+  - Verificado en los 2.422 soportes guardados: 2.178 salen idénticos (no tienen líneas corridas) y 244 traen filas
+    arregladas (7.375 de medicamentos, 915 de otros servicios y 1 consulta). Ninguna queda corrida ni sin arreglar.
+    Solo cambian comas por punto, y la lectura (JSON 2275) de todos los demás campos es idéntica.
+  - Botón **SIE**, al lado de TXT y JSON y también en el unificado: el TXT original del SIE, idéntico byte por
+    byte (`formato=sie`, nombre con `_original_SIE`). Los archivos guardados no se tocan. El JSON no cambia: ahí el
+    nombre conserva su coma.
+  - Pruebas en `bot/tests/test_rips_corridas.py` (de 5 a 10).
+
 ## 0.19.1 — 2026-12-03
 - **Líneas «corridas» en medicamentos y otros servicios: así vienen del SIE; ahora se leen bien en todos los
   módulos.** El plano RIPS del SIE separa los campos con comas y no protege las comas del nombre del medicamento u

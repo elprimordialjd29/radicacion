@@ -687,11 +687,12 @@ def _limpio(x):
 def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: str = "txt", por: str = "capita",
          meses: str = "", x_token: str = Header("")):
     """Soporte(s) RIPS de un contrato para un periodo de atención (y régimen).
-    Un archivo → se entrega directo; varios → .zip. formato = txt (original SIE) | json (Res. 2275)."""
+    Un archivo → se entrega directo; varios → .zip. formato = txt (plano del SIE sin líneas corridas: la coma del
+    nombre pasa a punto, rips_json.alinear_bytes) | sie (archivo original del SIE, idéntico) | json (Res. 2275)."""
     auth(x_token)
     formato = formato.lower()
-    if formato not in ("txt", "json"):
-        raise HTTPException(400, "formato debe ser txt o json")
+    if formato not in ("txt", "json", "sie"):
+        raise HTTPException(400, "formato debe ser txt, sie o json")
     hist = BOT / "historial.db"
     if not hist.exists():
         raise HTTPException(404, "Sin historial")
@@ -729,13 +730,15 @@ def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: st
 
     a_r, m_r = real(anio, mes)
     base = f"RIPS_{_limpio(contrato)}_{'atenciones_' if por == 'atencion' else ''}{a_r}-{m_r:02d}"
+    ext, marca = _ext_rips(formato)
     def nombre(rec, reg):
-        return f"{base}_{reg or 'NA'}_rec{_limpio(rec)}.{formato}"
+        return f"{base}_{reg or 'NA'}_rec{_limpio(rec)}{marca}.{ext}"
 
     def contenido(ruta):
         if formato == "json":
             return rips_json.convertir(ruta).encode("utf-8")
-        return ruta.read_bytes()
+        datos = ruta.read_bytes()   # el guardado no se toca: el arreglo es solo en lo que se entrega
+        return datos if formato == "sie" else rips_json.alinear_bytes(datos)
 
     tipo = "application/json" if formato == "json" else "text/plain; charset=latin-1"
     if len(archivos) == 1:
@@ -754,7 +757,12 @@ def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: st
                                  "filtra por régimen o descarga cada radicación por separado.")
     sufijo = f"_{regimen.upper()}" if regimen else ""
     return Response(buf.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="{base}{sufijo}_{formato}.zip"'})
+                    headers={"Content-Disposition": f'attachment; filename="{base}{sufijo}_{ext}{marca}.zip"'})
+
+
+def _ext_rips(formato):
+    """(extensión, marca del nombre): el original del SIE baja como .txt con «_original_SIE» en el nombre."""
+    return ("json", "") if formato == "json" else ("txt", "_original_SIE" if formato == "sie" else "")
 
 
 def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
@@ -787,13 +795,14 @@ def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
         raise HTTPException(404, "No hay RIPS con atenciones en esos meses")
     plano = rips_json.unir_planos(textos)
     (a1, m1), (a2, m2) = real(anio, min(incluidos)), real(anio, max(incluidos))
-    nombre = f"RIPS_{_limpio(contrato)}_atenciones_{a1}-{m1:02d}_a_{a2}-{m2:02d}_{regimen}_unificado.{formato}"
+    ext, marca = _ext_rips(formato)
+    nombre = f"RIPS_{_limpio(contrato)}_atenciones_{a1}-{m1:02d}_a_{a2}-{m2:02d}_{regimen}_unificado{marca}.{ext}"
     if formato == "json":
         d = rips_json.a_json(plano)
         datos = json.dumps(d[0] if len(d) == 1 else d, ensure_ascii=False, indent=1).encode("utf-8")
         tipo = "application/json"
-    else:
-        datos = plano.encode("latin-1", "replace")   # mismo formato y codificación del SIE
+    else:   # mismo formato y codificación del SIE; txt además sin líneas corridas
+        datos = (plano if formato == "sie" else rips_json.alinear_plano(plano)).encode("latin-1", "replace")
         tipo = "text/plain; charset=latin-1"
     if len(datos) <= 4_000_000:
         return Response(datos, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nombre}"'})

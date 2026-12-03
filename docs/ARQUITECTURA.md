@@ -4,7 +4,7 @@
 | Ruta | Rol |
 |---|---|
 | `bot/sie_bot.py` | Automatización Playwright del SIE: consulta, descarga de soportes, periodo, Excel, publicación |
-| `bot/rips_json.py` | Plano del SIE → JSON Res. 2275 (`convertir`) y unión de varios meses (`unir_planos`) |
+| `bot/rips_json.py` | Plano del SIE → JSON Res. 2275 (`convertir`), unión de varios meses (`unir_planos`) y TXT sin líneas corridas para entregar (`alinear_plano`) |
 | `bot/duplicados.py` | Análisis de facturas duplicadas (proceso aparte) |
 | `bot/otrosi.json` | Otrosí por vigencia (`{"2026": "2027-02"}`): hasta qué mes se consultan y radican los contratos que terminan en diciembre; meses 13, 14… en la vista del año |
 | `bot/liquidacion.py` | Playwright: Prefactura del SIE (Gestión de Sistema Financiero), descarga con la impresora |
@@ -50,8 +50,9 @@ Los campos se ubican por el texto de su etiqueta, no por los ids `j_idt…` de P
 | `… por=atencion` | Soportes con atenciones de ese mes (excluye los RIPS en cero) |
 | `contrato, anio, regimen, formato, meses=7,8,9` | **Unificado**: un solo plano con todas las secciones de esos meses |
 
-TXT = archivo original del SIE (Latin-1, CRLF). JSON = conversión Res. 2275. Más de 4 MB → .zip
-(límite de respuesta de Vercel).
+TXT = plano del SIE sin líneas corridas (`alinear_plano`: la coma de un nombre o de una autorización pasa a
+punto; lo demás, byte por byte igual; Latin-1, CRLF). `formato=sie` = archivo original del SIE, idéntico.
+JSON = conversión Res. 2275. Más de 4 MB → .zip (límite de respuesta de Vercel).
 
 ## Formato de `dashboard.json`
 ```json

@@ -59,7 +59,7 @@ correo de prueba y solo guarda si llegó.
 |---|---|
 | `GET /salud` | Estado y consulta en curso |
 | `GET/POST /consultas`, `GET /consultas/{id}`, `POST /consultas/{id}/cancelar`, `GET /consultas/{id}/excel` | Cola de consultas |
-| `GET /rips` | Soportes RIPS (TXT/JSON, por cápita, por atención o unificado con `meses=`) |
+| `GET /rips` | Soportes RIPS (`formato=txt` sin líneas corridas, `sie` original idéntico, `json` Res. 2275; por cápita, por atención o unificado con `meses=`) |
 | `GET /datos` | `dashboard.json` |
 | `GET/PUT /usuarios` | Usuarios del tablero |
 | `GET /monitor` | Memoria, disco, CPU, servicios, cola, almacenamiento y seguridad |
@@ -90,8 +90,11 @@ TODOS usan `worker/config/cups_nombres_web.json` (tabla CUPSRips de SISPRO). `GE
 trae el nombre del medicamento u otro servicio (`nomTecnologiaSalud`: «NAPROXENO 2,5% 80 ml», «POLIMIXINA B,
 NEOMICINA, …»), ni la del n.º de autorización de la consulta («+M,G»): esas líneas llegan con campos de más
 (dic-2026: 7.373 de 804.254 líneas de medicamentos en 35 contratos, 915 de 704.702 de otros servicios en 9 y 1
-consulta). El soporte se guarda y se descarga en TXT tal cual lo da el SIE (abierto en Excel por comas, esas
-filas se ven corridas); al leerlo se vuelve a unir el texto en su campo (tercer valor de `rips_json.SERVICIOS`):
+consulta). El soporte se guarda tal cual lo da el SIE (abierto en Excel por comas, esas filas se ven corridas).
+**Al entregarlo en TXT** (tablero, unificado y `/api/rips-ext` de las apps conectadas), `rips_json.alinear_plano`
+cambia por punto las comas de ese texto. Cada campo queda en su sitio y el resto sale byte por byte igual; si la
+fila arreglada no cuadra (fecha, números, tipo de documento), va como vino. `formato=sie` (botón «SIE» del
+tablero) entrega el original idéntico. Al leerlo se vuelve a unir el texto en su campo (tercer valor de `rips_json.SERVICIOS`):
 `rips_json._ajustar` (JSON 2275, TODOS, catálogo, curso de vida) y `motores.reunir_texto` (asistencial, solo
 medicamentos y 3280, que leen por posición). En el plano del SIE el motor asistencial no adivina la sección de
 usuarios por una fecha con «M»/«F» (eso es para archivos sin encabezados): un nombre como «CONSEJERIA EN

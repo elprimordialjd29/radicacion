@@ -211,6 +211,67 @@ def unir_planos(textos):
     return "\r\n".join(lineas) + "\r\n"
 
 
+# ---- TXT que entrega la app (tablero, unificado y apps conectadas): sin líneas «corridas»
+_FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
+_TIPO_DOC = re.compile(r"[A-Za-z]{1,3}")
+_N_FIJOS = {"USUARIOS": len(USUARIO), "FACTURAS": 4}
+
+
+def _cuadra(partes, campos):
+    """¿Cada campo quedó en su sitio? La fecha es una fecha, los números son números y el tipo de documento del
+    profesional son letras: si la coma de más no estaba en el texto libre, algo de esto queda fuera de sitio."""
+    if len(partes) != 3 + len(campos):
+        return False
+    for campo, v in zip(campos, partes[3:]):
+        v = v.strip()
+        if campo.startswith("fecha"):
+            if not _FECHA.match(v):
+                return False
+        elif v and campo in NUMERICOS:
+            if isinstance(_num(v), str):
+                return False
+        elif v and campo == "tipoDocumentoIdentificacion" and not _TIPO_DOC.fullmatch(v):
+            return False
+    return True
+
+
+def alinear_plano(texto, cuenta=None):
+    """TXT para entregar: el plano del SIE tal cual, salvo las líneas «corridas» (texto libre con comas: nombre del
+    medicamento u otro servicio, autorización de la consulta): ahí esas comas pasan a punto («NAPROXENO 2,5%» →
+    «NAPROXENO 2.5%») y cada campo queda en su posición. Si la línea arreglada no cuadra (fecha, números y tipo de
+    documento en su sitio), se deja como vino. `cuenta` (Counter) recibe (sección, "arreglada" | "no cuadra")."""
+    lineas, seccion = texto.split("\n"), None   # solo "\n": el "\r" queda en su línea y nada más se mueve
+    for k, linea in enumerate(lineas):
+        m = re.search(r"ARCHIVO-([A-Za-z_]+)", linea)
+        if m:
+            seccion = m.group(1).upper()
+            continue
+        if (seccion not in SERVICIOS and seccion not in _N_FIJOS) or not _es_dato(linea):
+            continue
+        _, campos, texto_libre = SERVICIOS.get(seccion, (None, None, None))
+        n = 3 + len(campos) if campos else _N_FIJOS[seccion]
+        extra = len(_campos(linea)) - n
+        if extra <= 0:
+            continue
+        estado = "no cuadra"
+        if texto_libre:
+            i = 3 + campos.index(texto_libre)
+            trozos = linea.split(",")
+            trozos[i:i + extra + 1] = [".".join(trozos[i:i + extra + 1])]
+            nueva = ",".join(trozos)
+            if _cuadra(_campos(nueva), campos):
+                lineas[k], estado = nueva, "arreglada"
+        if cuenta is not None:
+            cuenta[(seccion, estado)] += 1
+    return "\n".join(lineas)
+
+
+def alinear_bytes(datos):
+    """alinear_plano sobre los bytes del archivo guardado. Latin-1 de ida y vuelta no pierde ni cambia ningún byte
+    (sirve también si el archivo viene en UTF-8: la coma nunca es parte de un carácter de varios bytes)."""
+    return alinear_plano(datos.decode("latin-1")).encode("latin-1")
+
+
 def leer_archivo(ruta):
     b = Path(ruta).read_bytes()
     for enc in ("utf-8", "latin-1"):
