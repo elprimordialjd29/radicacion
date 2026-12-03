@@ -30,7 +30,7 @@ import rips_json  # noqa: E402
 
 VERSION = 1
 # versión del cálculo por motor (cambiarla invalida solo la caché de ese motor)
-VERSIONES = {"asis": 3, "todos": 5, "3280": 4, "med": 3, "cv": 2}
+VERSIONES = {"asis": 4, "todos": 6, "3280": 5, "med": 4, "cv": 3}   # v0.19.1: textos libres con comas (líneas corridas)
 CFG3280 = json.loads((DIR / "config" / "res3280_cups.json").read_text(encoding="utf-8"))
 COR3280 = json.loads((DIR / "config" / "res3280_correcciones.json").read_text(encoding="utf-8"))
 ASIS = json.loads((DIR / "config" / "asistencial_cups.json").read_text(encoding="utf-8"))
@@ -158,17 +158,57 @@ def _paciente_at(partes):
     return _normalizar_id(hallado) or "SIN_ID"
 
 
+# Líneas «corridas» del plano del SIE: separa los campos con comas y NO protege las comas de los textos libres:
+# el nombre del medicamento u otro servicio (nomTecnologiaSalud: «NAPROXENO 2,5% 80 ml», «POLIMIXINA B,
+# NEOMICINA, …») y el n.º de autorización de la consulta («+M,G»). Esas líneas llegan con campos de más; leídas por
+# posición, la cantidad salía de otra columna (173 en vez de 1) y el nombre quedaba cortado. Así viene del SIE: al
+# leer por posición se vuelve a unir el texto (como rips_json._ajustar).
+def _pos_texto(seccion):
+    """(n.º de campos, posición del texto libre) de una sección del plano, contando factura y documento del usuario."""
+    _, campos, texto = rips_json.SERVICIOS[seccion]
+    return 3 + len(campos), 3 + campos.index(texto)
+
+
+N_MED, I_NOM_MED = _pos_texto("MEDICAMENTOS")   # 26 campos, nombre en la posición 11
+N_OS, I_NOM_OS = _pos_texto("OTROS")            # 19 campos, nombre en la posición 9
+N_CON, I_AUT_CON = _pos_texto("CONSULTAS")      # 24 campos, n.º de autorización en la posición 5
+
+
+def reunir_texto(partes, n, i):
+    """Campos de una línea del plano partida por comas (sin el «|» final) → si sobran campos, los pedazos del texto
+    libre (posición i) se unen otra vez con su coma. El campo vacío que deja la coma final de la línea se conserva."""
+    final = partes[-1:] == [""]
+    datos = list(partes[:-1] if final else partes)
+    extra = len(datos) - n
+    if extra <= 0:
+        return partes
+    datos[i:i + extra + 1] = [",".join(datos[i:i + extra + 1])]
+    return datos + [""] if final else datos
+
+
 def registros_asistencial(texto):
     """Lista de (cups, paciente, tipo, nombre, modalidad), igual que el procesamiento TXT de la Evaluación Asistencial."""
     get_tipo = CUPS_TIPO.get
     lineas = re.split(r"\r?\n", texto)
     regs, at_lineas = [], set()
+    # en el plano del SIE cada sección trae su encabezado («ARCHIVO-USUARIOS»…): ahí no se adivinan los usuarios
+    es_sie = "ARCHIVO-USUARIOS" in texto.upper()
     # pre-búsqueda de códigos AT (traslados, p. ej. 601T01) en todo el archivo
+    en_os = False   # dentro de «ARCHIVO-OTROS SERVICIOS» del SIE (el nombre puede traer comas)
     for li, raw in enumerate(lineas):
+        if "ARCHIVO-" in raw.upper():
+            en_os = "OTROS SERVICIOS" in raw.upper()
+            continue
         if not raw or not _RE_AT_CAMPO.search(raw):
             continue
         l = raw.strip()
-        partes = [x.strip() for x in l.split("\t")] if "\t" in l else [re.sub(r"[|]$", "", x.strip()) for x in l.split(",")]
+        if "\t" in l:
+            partes = [x.strip() for x in l.split("\t")]
+        else:
+            crudas = l.split(",")
+            if en_os:
+                crudas = reunir_texto(re.sub(r"\|+$", "", l).split(","), N_OS, I_NOM_OS)
+            partes = [re.sub(r"[|]$", "", x.strip()) for x in crudas]
         if len(partes) < 5 or re.match(r"^bill|^productid|^tipo|^clientid|^nombre", partes[0], re.I):
             continue
         cups_at = next((p.strip().upper() for p in partes if re.fullmatch(r"\d{3,4}T\d{2}", p.strip(), re.I)), "")
@@ -216,20 +256,25 @@ def registros_asistencial(texto):
         if "\t" in l and len(l.split("\t")) >= 3:
             partes = [x.strip() for x in l.split("\t")]
         elif "," in l and l.count(",") >= 3:
-            partes = [re.sub(r"[|]$", "", x.strip()) for x in l.split(",")]
+            crudas = l.split(",")
+            if en_at:   # otros servicios: el nombre puede traer comas
+                crudas = reunir_texto(re.sub(r"\|+$", "", l).split(","), N_OS, I_NOM_OS)
+            partes = [re.sub(r"[|]$", "", x.strip()) for x in crudas]
         elif "|" in l:
             partes = [x.strip() for x in l.split("|")]
         else:
             continue
         if len(partes) < 2:
             continue
-        if seccion not in ("USUARIOS", "MEDICAMENTOS"):
+        # sin encabezados (otros formatos): una línea con fecha y sexo M/F se toma como usuario. En el plano del SIE
+        # no: una «M» o «F» suelta en el nombre («CONSEJERIA EN LACTANCIA M») hacía saltar el resto de la sección
+        if not es_sie and seccion not in ("USUARIOS", "MEDICAMENTOS"):
             if re.search(r"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}", l) and re.search(r"\b(M|F)\b", l, re.I | re.A):
                 seccion = "USUARIOS"
         if "USUARIOS" in seccion:
             continue
         if seccion == "MEDICAMENTOS":
-            mp = [s.strip() for s in re.sub(r"\|+$", "", l).split(",")]
+            mp = [s.strip() for s in reunir_texto(re.sub(r"\|+$", "", l).split(","), N_MED, I_NOM_MED)]
             if len(mp) < 17:
                 continue
             pac = _normalizar_id(mp[2])
@@ -432,25 +477,30 @@ def _parsear_3280(texto):
         elif sec and l and not l.startswith("°"):
             raw[sec].append(l)
 
-    def c(l, i):
-        p = l.split(",")
+    def filas(seccion):
+        """Líneas de la sección partidas por comas, con el texto libre reunido si traía comas (nombre o autorización)."""
+        pos = {"CONSULTAS": (N_CON, I_AUT_CON), "MEDICAMENTOS": (N_MED, I_NOM_MED),
+               "OTROS SERVICIOS": (N_OS, I_NOM_OS)}.get(seccion)
+        return [reunir_texto(l.split(","), *pos) if pos else l.split(",") for l in raw.get(seccion, [])]
+
+    def c(p, i):
         return p[i].strip() if i < len(p) else ""
 
-    def cc(l, i):
-        return c(l, i).split("|")[0].upper()
+    def cc(p, i):
+        return c(p, i).split("|")[0].upper()
 
     r = {}
-    r["usuarios"] = [{"tipo": c(l, 0), "num": c(l, 1), "fnac": c(l, 3)} for l in raw.get("USUARIOS", []) if c(l, 1)]
-    r["consultas"] = [{"tipo": c(l, 1), "num": c(l, 2), "fecha": c(l, 4)[:10], "cups": cc(l, 6), "dx": c(l, 12).upper(),
-                       "mod": modalidad(c(l, 7))}
-                      for l in raw.get("CONSULTAS", []) if c(l, 2) and cc(l, 6)]
-    r["procedimientos"] = [{"tipo": c(l, 1), "num": c(l, 2), "fecha": c(l, 4)[:10], "cups": cc(l, 7), "dx": c(l, 15).upper(),
-                            "mod": modalidad(c(l, 9))}
-                           for l in raw.get("PROCEDIMIENTOS", []) if c(l, 2) and cc(l, 7)]
-    r["medicamentos"] = [{"tipo": c(l, 1), "num": c(l, 2), "fecha": c(l, 6)[:10], "cups": cc(l, 10), "nombre": c(l, 11).upper()}
-                         for l in raw.get("MEDICAMENTOS", []) if c(l, 2)]
-    r["otrosServicios"] = [{"tipo": c(l, 1), "num": c(l, 2), "fecha": c(l, 6)[:10], "cups": cc(l, 8), "nombre": c(l, 9).upper()}
-                           for l in raw.get("OTROS SERVICIOS", []) if c(l, 2) and cc(l, 8)]
+    r["usuarios"] = [{"tipo": c(p, 0), "num": c(p, 1), "fnac": c(p, 3)} for p in filas("USUARIOS") if c(p, 1)]
+    r["consultas"] = [{"tipo": c(p, 1), "num": c(p, 2), "fecha": c(p, 4)[:10], "cups": cc(p, 6), "dx": c(p, 12).upper(),
+                       "mod": modalidad(c(p, 7))}
+                      for p in filas("CONSULTAS") if c(p, 2) and cc(p, 6)]
+    r["procedimientos"] = [{"tipo": c(p, 1), "num": c(p, 2), "fecha": c(p, 4)[:10], "cups": cc(p, 7), "dx": c(p, 15).upper(),
+                            "mod": modalidad(c(p, 9))}
+                           for p in filas("PROCEDIMIENTOS") if c(p, 2) and cc(p, 7)]
+    r["medicamentos"] = [{"tipo": c(p, 1), "num": c(p, 2), "fecha": c(p, 6)[:10], "cups": cc(p, 10), "nombre": c(p, 11).upper()}
+                         for p in filas("MEDICAMENTOS") if c(p, 2)]
+    r["otrosServicios"] = [{"tipo": c(p, 1), "num": c(p, 2), "fecha": c(p, 6)[:10], "cups": cc(p, 8), "nombre": c(p, 9).upper()}
+                           for p in filas("OTROS SERVICIOS") if c(p, 2) and cc(p, 8)]
     return r
 
 

@@ -22,7 +22,8 @@ USUARIO = ["tipoDocumentoIdentificacion", "numDocumentoIdentificacion", "tipoUsu
            "codSexo", "codPaisResidencia", "codMunicipioResidencia", "codZonaTerritorialResidencia",
            "incapacidad", "consecutivo", "codPaisOrigen"]
 
-# (nombre en JSON 2275, campos después del prefijo, índice del campo de texto libre que puede traer comas)
+# (nombre en JSON 2275, campos después del prefijo, campo de texto libre que puede traer comas: el SIE no las
+#  protege y la línea llega con campos de más, «corrida»; _ajustar los vuelve a unir en ese campo)
 SERVICIOS = {
     "CONSULTAS": ("consultas", [
         "codPrestador", "fechaInicioAtencion", "numAutorizacion", "codConsulta",
@@ -30,7 +31,7 @@ SERVICIOS = {
         "causaMotivoAtencion", "codDiagnosticoPrincipal", "codDiagnosticoRelacionado1",
         "codDiagnosticoRelacionado2", "codDiagnosticoRelacionado3", "tipoDiagnosticoPrincipal",
         "tipoDocumentoIdentificacion", "numDocumentoIdentificacion", "vrServicio", "conceptoRecaudo",
-        "valorPagoModerador", "numFEVPagoModerador", "consecutivo"], None),
+        "valorPagoModerador", "numFEVPagoModerador", "consecutivo"], "numAutorizacion"),
     "PROCEDIMIENTOS": ("procedimientos", [
         "codPrestador", "fechaInicioAtencion", "idMIPRES", "numAutorizacion", "codProcedimiento",
         "viaIngresoServicioSalud", "modalidadGrupoServicioTecSal", "grupoServicios", "codServicio",

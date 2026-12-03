@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.19.1 — 2026-12-03
+- **Líneas «corridas» en medicamentos y otros servicios: así vienen del SIE; ahora se leen bien en todos los
+  módulos.** El plano RIPS del SIE separa los campos con comas y no protege las comas del nombre del medicamento u
+  otro servicio («NAPROXENO 2,5% 80 ml», «POLIMIXINA B, NEOMICINA, BETAMETASONA, LIDOCAINA»): esas filas traen
+  campos de más y, abiertas en Excel, se ven corridas (7.373 de 804.254 líneas de medicamentos en 35 contratos;
+  915 de 704.702 de otros servicios en 9). La descarga en TXT sigue idéntica al SIE.
+  - Frecuencia de uso, motores **asistencial** y **solo medicamentos** (ASE, ASB, EB, CMP, PAI, MD, MDC, MD-RCV):
+    leían por posición y en esas filas tomaban la cantidad de otra columna (p. ej. 173 unidades de naproxeno en
+    vez de 1) y cortaban el nombre. Corregido: asistencial 3.529.696 → 3.192.263 unidades de medicamentos (16
+    contratos; ASB-20570-2026-03 pasa de 189.163 a 13.867); solo medicamentos 16.323.031 → 15.685.916. Por las
+    comas, otros servicios y la matriz 3280 no cambian hoy (el arreglo también deja el nombre completo).
+  - Frecuencia de uso, motor **asistencial**: una fila con fecha y una «M» o «F» suelta en el nombre («CONSEJERIA
+    EN LACTANCIA M», «SONDA FOLEY N.12 X UNDSONDA F») se tomaba como el comienzo de los usuarios y se saltaba el
+    resto de la sección (lógica copiada de la Evaluación Asistencial, pensada para archivos sin encabezados). En el
+    plano del SIE cada sección trae su encabezado y ya no se salta nada: se recuperan 6.912 registros en 6
+    contratos ASB/ASE (4.571 de otros servicios, 2.310 de enfermería, 22 de laboratorio, 5 de urgencias y 4 de
+    hospitalización).
+  - Una consulta con coma en el número de autorización («+M,G», PMS-20001-2026-7) se leía con código «G»; ahora
+    890201 en el JSON, TODOS, curso de vida y 3280.
+  - El JSON 2275, TODOS, catálogo (DNT) y curso de vida ya unían bien el nombre (verificado en todas las líneas).
+  - Pruebas en `bot/tests/test_rips_corridas.py`. La frecuencia de uso se recalcula sola (nuevas versiones de caché).
+
 ## 0.19.0 — 2026-12-01
 - **Otrosí de los contratos 2026: se consultan y radican hasta febrero de 2027** (última fecha de radicación).
   Se configura en `bot/otrosi.json` (`{"2026": "2027-02"}`); aplica a los contratos 2026 que terminan el 31-dic.

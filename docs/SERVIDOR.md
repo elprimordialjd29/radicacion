@@ -86,6 +86,17 @@ Los nombres de CUPS de las pantallas asistencial, medicamentos y TODOS salen de
 TODOS usan `worker/config/cups_nombres_web.json` (tabla CUPSRips de SISPRO). `GET /frecuencia` acepta
 `modalidad=01…09` (modalidadGrupoServicioTecSal).
 
+**Líneas «corridas» del plano del SIE.** El SIE separa los campos del RIPS con comas y no protege las comas que
+trae el nombre del medicamento u otro servicio (`nomTecnologiaSalud`: «NAPROXENO 2,5% 80 ml», «POLIMIXINA B,
+NEOMICINA, …»), ni la del n.º de autorización de la consulta («+M,G»): esas líneas llegan con campos de más
+(dic-2026: 7.373 de 804.254 líneas de medicamentos en 35 contratos, 915 de 704.702 de otros servicios en 9 y 1
+consulta). El soporte se guarda y se descarga en TXT tal cual lo da el SIE (abierto en Excel por comas, esas
+filas se ven corridas); al leerlo se vuelve a unir el texto en su campo (tercer valor de `rips_json.SERVICIOS`):
+`rips_json._ajustar` (JSON 2275, TODOS, catálogo, curso de vida) y `motores.reunir_texto` (asistencial, solo
+medicamentos y 3280, que leen por posición). En el plano del SIE el motor asistencial no adivina la sección de
+usuarios por una fecha con «M»/«F» (eso es para archivos sin encabezados): un nombre como «CONSEJERIA EN
+LACTANCIA M» saltaba el resto de la sección. Pruebas: `python3 bot/tests/test_rips_corridas.py`.
+
 ## Liquidación LMA
 `bot/liquidacion.py` (Playwright) entra a Gestión de Sistema Financiero → Prefactura con el mismo usuario del
 bot, busca cada contrato del listado (`#cmdBuscar`, vuelve a la primera página del paginador, recorre todas) y
