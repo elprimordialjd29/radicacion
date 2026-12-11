@@ -734,7 +734,12 @@ function botonesRips(contrato, anio, mes, regimen, por = 'capita') {
 }
 // mes de ATENCIÓN m: su RIPS llega con la cápita de m+1 o con la factura PGP de m; las dos se radican desde m+1:
 // mientras ese mes esté en plazo, no es faltante
-function atencionEnPlazo(m) { return m + 1 > 12 + mesesOtrosi(st.anio) && m >= 12 ? false : enPlazo(m + 1); }
+// (por contrato: si esa factura cae después del contrato y su otrosí, ya no llegará; el PGP trae diciembre en su
+// factura de diciembre, la cápita en la de enero, que solo existe con otrosí)
+function atencionEnPlazo(m, c) {
+  const factura = m + (c ? desfase(c.contrato) : 1);
+  return factura > 12 + mesesOtrosi(st.anio) && m >= 12 ? false : enPlazo(m + 1);
+}
 function filtrados() {
   const t = st.texto.toLowerCase();
   // si el texto es exactamente un número de contrato, solo ese contrato
@@ -806,7 +811,7 @@ function periodoTxt() {
 function estadoAt(c, anio, m) {
   if (m > 12 && !vigAt(c, anio, m)) return { k: 'na' };
   const regs = (D.idxAt[c.contrato]?.[clave(anio, m)] || []).filter((r) => !st.reg || r.regimen === st.reg);
-  const enPl = atencionEnPlazo(m);
+  const enPl = atencionEnPlazo(m, c);
   if (regs.length) return { k: 'ok', regs, valor: regs.reduce((s, r) => s + (r.valor || 0), 0), enPlazo: enPl };
   if (!vigente(c, anio, m)) return { k: 'na' };
   if (enPl) return { k: 'plazo' };
@@ -850,7 +855,7 @@ function renderChart(lista, meses) {
       if (e.k === 'plazo') plazo++;
       if (e.k === 'ok') { ok++; valor += e.valor; }
     }
-    const parcial = atencionEnPlazo(m);          // su RIPS aún se puede radicar
+    const parcial = lista.some((c) => atencionEnPlazo(m, c));   // su RIPS aún se puede radicar
     return { m, vig, ok, valor, plazo, parcial, pct: vig ? (ok / vig) * 100 : 0 };
   });
   const alto = (d) => Math.max(d.pct, d.vig ? 1.5 : 0) * 0.82;
@@ -916,7 +921,7 @@ function renderTabla(lista, meses) {
     // los contratos con RIPS van primero; los que no tienen nada en los meses elegidos, al final
     lista = [...lista].sort((a, b) => meses.filter((m) => tiene(b, m)).length - meses.filter((m) => tiene(a, m)).length);
     // solo cuando se elige un mes puntual cuyo RIPS aún está en plazo y faltan contratos: una línea corta que explica la columna vacía
-    const enEspera = st.meses.length ? meses.filter((m) => atencionEnPlazo(m) && lista.some((c) => vigente(c, st.anio, m) && !tiene(c, m))) : [];
+    const enEspera = st.meses.length ? meses.filter((m) => lista.some((c) => atencionEnPlazo(m, c) && vigente(c, st.anio, m) && !tiene(c, m))) : [];
     const avisos = enEspera.length ? `<div class="aviso-plazo">⏳ ${enEspera.map((m) => `RIPS con fechas de atención de <b>${MESES_L[m - 1]}</b>: ${fmtN(lista.filter((c) => tiene(c, m)).length)} de ${fmtN(lista.filter((c) => vigente(c, st.anio, m)).length)} contratos; los demás normalmente llegan en la radicación de ${MESES_L[m % 12]} (aún en plazo).`).join(' ')}
       ${enEspera.length === 1 && enEspera[0] > 1 ? `<button class="btn sm" data-ir-mes="${enEspera[0] - 1}">Ver ${MESES_L[enEspera[0] - 2]}</button>` : ''}</div>` : '';
     filasCsv = [['Contrato', 'Prestador', 'Municipio', ...meses.map((m) => 'Atenciones ' + MESES_L[m - 1])]];
@@ -941,7 +946,7 @@ function renderTabla(lista, meses) {
           return `<td><div class="celda">${mesCel}${lineas.join('')}</div></td>`;
         }
         if (!vigAt(c, st.anio, m)) { fila.push('Fuera de vigencia'); return `<td><div class="celda">${mesCel}<span class="st na">—</span></div></td>`; }
-        if (atencionEnPlazo(m)) {
+        if (atencionEnPlazo(m, c)) {
           const llega = desfase(c.contrato) ? `con la cápita de ${MESES_L[m % 12]}` : `con la factura PGP de ${MESES_L[(m - 1) % 12]}, que se radica desde ${MESES_L[m % 12]}`;
           fila.push('En plazo'); return `<td><div class="celda">${mesCel}<span class="st nc" title="Su RIPS llega ${llega}: aún en plazo">⏳</span></div></td>`;
         }
