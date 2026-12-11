@@ -23,6 +23,7 @@ Usuarios ─► radicacion.vercel.app ─► api/*.js (Vercel, con WORKER_TOKEN)
 | Configuración y secretos | `/opt/radicacion/bot/.env` (permisos 600, no versionado) |
 | Historial, Excel y soportes RIPS | `bot/historial.db`, `bot/descargas/`, `bot/descargas/soportes/` |
 | Datos del tablero | `bot/descargas/dashboard.json` (lo escribe el bot en cada corrida) |
+| Listado de contratos | `bot/worker_datos/contratos.json` (cápita y PGP; no versionado: el repo es público) |
 | Usuarios del tablero | `bot/worker_datos/usuarios.json` (claves con scrypt, permisos 600) |
 | Cola de consultas | `bot/worker_datos/consultas.db` |
 | Seguridad | `bot/worker_datos/seguridad.db` (eventos 90 días, IP conocidas, avisos enviados) |
@@ -58,14 +59,14 @@ correo de prueba y solo guarda si llegó.
 | Ruta | Uso |
 |---|---|
 | `GET /salud` | Estado y consulta en curso |
-| `GET/POST /consultas`, `GET /consultas/{id}`, `POST /consultas/{id}/cancelar`, `GET /consultas/{id}/excel` | Cola de consultas |
+| `GET/POST /consultas`, `GET /consultas/{id}`, `POST /consultas/{id}/cancelar`, `GET /consultas/{id}/excel` | Cola de consultas. El listado que manda el tablero (`catalogo`) solo se usa si el servidor aún no tiene `contratos.json`: un tablero abierto desde antes no borra contratos nuevos |
 | `GET /rips` | Soportes RIPS (`formato=txt` sin líneas corridas, `sie` original idéntico, `json` Res. 2275; por cápita, por atención o unificado con `meses=`) |
 | `GET /datos` | `dashboard.json` |
 | `GET/PUT /usuarios` | Usuarios del tablero |
 | `GET /monitor` | Memoria, disco, CPU, servicios, cola, almacenamiento y seguridad |
 | `GET /duplicados`, `GET /duplicados/excel` | Análisis de facturas duplicadas |
 | `GET /liquidacion?anio=`, `POST /liquidacion/actualizar`, `GET /consultas?tipo=liquidacion`, `GET /liquidacion/prefactura/{n}` | Liquidación LMA: JSON de la pestaña (última prefactura por contrato, régimen y mes), poner en cola el bot `bot/liquidacion.py` ver sus corridas y bajar el Excel original de una prefactura |
-| `GET /frecuencia`, `GET /frecuencia/catalogo`, `PUT /frecuencia/catalogo/{tipo}` | Frecuencia de uso (catálogo en `worker_datos/frecuencia_catalogo.json`). Si falta calcular responde `{calculando, hechos, total}` y lo calcula aparte (`worker/frecuencia_job.py` con los motores de `worker/motores.py`); cachés en `worker_datos/frecuencia_cache/` (`r_*` por RIPS, `c_*` por contrato) |
+| `GET /frecuencia`, `GET /frecuencia/catalogo`, `PUT /frecuencia/catalogo/{tipo}` | Frecuencia de uso (catálogo en `worker_datos/frecuencia_catalogo.json`). `modalidad` = de realización del RIPS; `contratacion=Cápita\|PGP` acota `tipo=TODOS` a esa modalidad (también en `/frecuencia/cursos`). Si falta calcular responde `{calculando, hechos, total}` y lo calcula aparte (`worker/frecuencia_job.py` con los motores de `worker/motores.py`); cachés en `worker_datos/frecuencia_cache/` (`r_*` por RIPS, `c_*` por contrato) |
 | `POST /seguridad/evento`, `GET /seguridad/estado`, `GET /seguridad`, `POST /seguridad/prueba` | Registro, bloqueos y alertas |
 
 Toda respuesta 401 del worker se registra como intento externo (`token_invalido_servidor`).
@@ -113,6 +114,14 @@ prefactura de consecutivo más alto (regla del usuario: siempre la última). Cor
 cd /opt/radicacion/bot && .venv/bin/python liquidacion.py --oculto --contratos worker_datos/contratos.json --solo PMS-44001-2026-30
 .venv/bin/python tests/test_liquidacion_datos.py      # pruebas sin SIE
 ```
+
+## Agregar contratos (cápita o PGP)
+El listado vive solo en el servidor (`bot/worker_datos/contratos.json`, una lista de
+`{contrato, prestador, nit, municipio, inicio, fin, estado_contrato, valor_contrato}`; fechas `AAAA-MM-DD`,
+valor como en el Excel, p. ej. `"$1.234.567.890,12"`). Para agregar contratos: respaldar el archivo
+(`cp contratos.json contratos.json.antes_<motivo>_<fecha>`) y agregarlos al final con el mismo formato (si el NIT
+ya existe, con el mismo nombre de prestador). La siguiente consulta (la programada o «Consultar en el SIE») los
+consulta y los publica en el tablero. La modalidad sale del número: `PGP-…` = PGP; los demás, cápita.
 
 ## Consultas programadas y reintentos
 - `radicacion-programada.timer` lanza una consulta completa (todos los contratos, RS y RC,

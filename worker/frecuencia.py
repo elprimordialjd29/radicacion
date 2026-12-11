@@ -21,6 +21,10 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
+# «modalidad» ya es el nombre de la modalidad de realización (intramural…) en este archivo: se importan las funciones
+from modalidad import mes_factura, modalidad_de  # noqa: E402  (Cápita / PGP; mes de la factura de cada mes de atención)
+
 DEPARTAMENTOS = {"05": "ANTIOQUIA", "08": "ATLÁNTICO", "11": "BOGOTÁ", "13": "BOLÍVAR", "20": "CESAR",
                  "23": "CÓRDOBA", "44": "LA GUAJIRA", "47": "MAGDALENA", "54": "NORTE DE SANTANDER",
                  "70": "SUCRE"}
@@ -43,7 +47,6 @@ VERSION_CACHE = 2   # 2: resumen DNT con modalidad
 # especialidad) cuenta todos los códigos del RIPS, igual que TODOS; los demás, como la Evaluación Cápita Asistencial;
 # un tipo con catálogo cargado usa su catálogo (p. ej. DNT)
 TIPOS_3280 = {"PMS", "RCV"}
-TIPOS_TODOS = {"TODOS", "PGP"}
 # registros de los archivos de urgencias y hospitalización del RIPS (no traen código de servicio)
 NOMBRES_SECCION = {"URGENCIAS": "Atención de urgencias (archivo de urgencias del RIPS)",
                    "HOSPITALIZACION": "Hospitalización (archivo de hospitalización del RIPS)"}
@@ -75,10 +78,7 @@ def tipo_contrato(contrato):
     return m.group(0) if m else ""
 
 
-def modalidad_contrato(contrato):
-    """Modalidad de contratación igual que en la pantalla (modalidadDe): «PGP-…» → PGP (Pago Global Prospectivo);
-    todos los demás → Cápita. En el SIE los dos salen con el filtro «Capita RS/RC»."""
-    return "PGP" if tipo_contrato(str(contrato or "").strip()) == "PGP" else "Cápita"
+modalidad_contrato = modalidad_de   # Cápita o PGP (igual que modalidadDe en la pantalla)
 
 
 def contratos_de(tipo, contratos_meta, modalidad_contratacion=""):
@@ -268,8 +268,8 @@ class Frecuencia:
         meses_con = set()
         with closing(sqlite3.connect(hist)) as con:
             for contrato, meta in contratos.items():
-                for m in meses:   # mes de atención m → cápita m+1
-                    a_cap, m_cap = divmod(anio * 12 + m, 12)[0], divmod(anio * 12 + m, 12)[1] + 1   # cápita = atención + 1 (13 = enero del año siguiente)
+                for m in meses:   # mes de atención m → factura que lo trae (cápita m+1, PGP m; 13 = enero siguiente)
+                    a_cap, m_cap = mes_factura(anio, m, contrato)
                     sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                            "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') "
                            "AND estado NOT LIKE 'NO VIGENTE%'")
@@ -348,7 +348,7 @@ class Frecuencia:
         t = tipo.upper()
         if t in self.catalogo():
             return "dx"
-        if t in TIPOS_TODOS:
+        if t == "TODOS" or t.split("-")[0] == "PGP":   # PGP: servicios de especialidad, todos los códigos
             return "todos"
         if t.split("-")[0] in ("MD", "MDC"):   # contratos de medicamentos (incl. MD-RCV): solo medicamentos
             return "med"
@@ -359,8 +359,8 @@ class Frecuencia:
         carpeta = self.bot / "descargas" / "soportes" / re.sub(r"[^A-Za-z0-9._-]", "_", contrato).strip("_")
         limpio = lambda x: re.sub(r"[^A-Za-z0-9._-]", "_", str(x)).strip("_") or "sin_nombre"
         rutas = []
-        for m in meses:   # mes de atención m → cápita m+1 (sin los RIPS en cero)
-            a_cap, m_cap = divmod(anio * 12 + m, 12)[0], divmod(anio * 12 + m, 12)[1] + 1   # cápita = atención + 1 (13 = enero del año siguiente)
+        for m in meses:   # mes de atención m → factura que lo trae (cápita m+1, PGP m; sin los RIPS en cero)
+            a_cap, m_cap = mes_factura(anio, m, contrato)
             sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                    "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') AND estado NOT LIKE 'NO VIGENTE%'")
             params = [contrato, a_cap, m_cap]

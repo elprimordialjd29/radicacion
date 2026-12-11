@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pandas as pd
 
+import modalidad
 import rips_json
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
@@ -532,13 +533,16 @@ def preparar(df, por_soporte=True):
     """Año/Mes = periodo de atención sacado del soporte RIPS (ARCHIVO-CONSULTAS).
     Con --por-recepcion se usa la Fecha Recepción del SIE."""
     if por_soporte and "Periodo Mes N" in df.columns:
-        # Modelo de cápita VENCIDO: la radicación de un mes trae el RIPS de las atenciones del
-        # mes ANTERIOR (la de abril trae las de marzo). Periodo de cápita = mes de atención + 1.
+        # Periodo = mes de la FACTURA que trae esas atenciones (bot/modalidad.py). Cápita, modelo VENCIDO: la
+        # radicación de un mes trae el RIPS del mes ANTERIOR (la de abril trae las de marzo) → atención + 1.
+        # PGP: cada factura trae las atenciones de su MISMO mes → atención + 0.
         a_at = pd.to_numeric(df["Periodo Año"], errors="coerce")
         m_at = pd.to_numeric(df["Periodo Mes N"], errors="coerce")
+        des = df["Contrato Consultado"].map(modalidad.desfase)
+        total = a_at * 12 + (m_at - 1) + des          # meses desde el año 0 (NaN si el soporte no trae fechas)
         df["Mes atención"] = m_at.map(NOMBRE_MES)
-        df["Año"] = a_at + (m_at == 12).astype(float).where(m_at.notna())
-        df["Mes"] = (m_at % 12 + 1).where(m_at.notna()).map(NOMBRE_MES)
+        df["Año"] = (total // 12).where(m_at.notna())
+        df["Mes"] = (total % 12 + 1).where(m_at.notna()).map(NOMBRE_MES)
     else:
         c_fecha = col(df, "fecha", "recep")
         f = pd.to_datetime(df[c_fecha], errors="coerce", format="mixed") if c_fecha else pd.NaT
@@ -589,6 +593,25 @@ def abrir_db():
         con.execute("""UPDATE registros SET periodo_anio = NULL, periodo_mes = NULL, fuente = 'SIN FECHAS'
             WHERE fuente LIKE 'ESTIMADO%'""")
         con.execute("INSERT INTO migraciones VALUES ('modelo_vencido', ?)", (datetime.now().astimezone().isoformat(timespec="seconds"),))
+    if not con.execute("SELECT 1 FROM migraciones WHERE nombre='pgp_mes_atencion'").fetchone():
+        # PGP: la factura de cada mes trae las atenciones de ese mismo mes. Lo guardado antes con la regla de la
+        # cápita (mes de atención + 1) se corrige una vez; los estimados se recalculan y las consultas PGP se
+        # vuelven a registrar en la próxima consulta.
+        for clave, contrato, a, m, fuente in con.execute(
+                "SELECT clave, contrato, periodo_anio, periodo_mes, fuente FROM registros").fetchall():
+            if modalidad.desfase(contrato) != 0:
+                continue
+            if a and m and str(fuente or "").startswith(("CONSULTAS", "OTROS")):
+                a_at, m_at = divmod(int(a) * 12 + int(m) - 2, 12)   # un mes antes (se había guardado atención + 1)
+                con.execute("UPDATE registros SET periodo_anio=?, periodo_mes=? WHERE clave=?", (a_at, m_at + 1, clave))
+            elif str(fuente or "").startswith(("ESTIMADO", "INICIAL")):
+                con.execute("UPDATE registros SET periodo_anio=NULL, periodo_mes=NULL, fuente='SIN FECHAS' "
+                            "WHERE clave=?", (clave,))
+        for (contrato,) in con.execute("SELECT DISTINCT contrato FROM consultas").fetchall():
+            if modalidad.desfase(contrato) == 0:
+                con.execute("DELETE FROM consultas WHERE contrato=?", (contrato,))
+        con.execute("INSERT INTO migraciones VALUES ('pgp_mes_atencion', ?)", (datetime.now().astimezone().isoformat(timespec="seconds"),))
+        con.commit()   # la corrección queda guardada aunque quien abrió la base solo lea
     con.execute("""CREATE TABLE IF NOT EXISTS corridas(
         fecha TEXT PRIMARY KEY, meses TEXT, contratos INTEGER, radicados INTEGER,
         pendientes INTEGER, errores INTEGER, novedades INTEGER)""")
@@ -674,8 +697,12 @@ def estimar_periodos(meta=None):
     Modelo vencido: la cápita del PRIMER mes no lleva atenciones (la de abril trae las de marzo),
     así que el soporte en cero va al mes anterior al primer periodo confirmado del contrato y
     régimen (fuente INICIAL). Si ese mes ya está ocupado o no hay periodos confirmados, se usa
-    el siguiente mes libre después del último confirmado (fuente ESTIMADO)."""
+    el siguiente mes libre después del último confirmado (fuente ESTIMADO).
+    PGP no tiene factura inicial en cero: su soporte sin atenciones va al mismo mes, pero como ESTIMADO."""
     meta = meta or {}
+    # PGP no tiene factura inicial en cero: el mes es el mismo cálculo, pero queda como ESTIMADO (a revisar)
+    inicial = lambda c: ("INICIAL · Cápita inicial (RIPS en cero)" if modalidad.modalidad_de(c) == "Cápita"
+                         else "ESTIMADO (soporte PGP sin atenciones)")
     con = abrir_db()
     filas = con.execute("SELECT clave, contrato, regimen, fecha_recepcion, periodo_anio, periodo_mes, fuente "
                         "FROM registros WHERE estado NOT LIKE 'NO VIGENTE%'").fetchall()
@@ -701,9 +728,9 @@ def estimar_periodos(meta=None):
                 p0 = min(ocupados)
                 previo = (p0[0] - 1, 12) if p0[1] == 1 else (p0[0], p0[1] - 1)
             if ini_t and ini_t not in ocupados and (not ocupados or ini_t < min(ocupados)):
-                (a, m), fuente = ini_t, "INICIAL · Cápita inicial (RIPS en cero)"
+                (a, m), fuente = ini_t, inicial(contrato)
             elif previo and previo not in ocupados and (ini_t is None or previo >= ini_t):
-                (a, m), fuente = previo, "INICIAL · Cápita inicial (RIPS en cero)"
+                (a, m), fuente = previo, inicial(contrato)
             elif ocupados:
                 a, m = max(ocupados)
                 while (a, m) in ocupados:

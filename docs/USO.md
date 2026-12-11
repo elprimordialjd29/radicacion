@@ -7,9 +7,12 @@ queda fija en la parte de arriba de la pantalla mientras se baja por la tabla y 
 un ancho de pantalla), un control para arrastrar y clic en la pista para ir a ese punto.
 
 ### Filtros
-Año, Régimen, Tipo, Municipio y **Buscar** (prestador, contrato o NIT). Si escribes un número de
-contrato completo, o lo eliges en las sugerencias, se muestra **solo ese contrato**; si eliges el
-prestador, todos sus contratos. Meses: chips (varios a la vez) o rango **Desde / Hasta**.
+Año, Régimen, **Modalidad** (Todas, Cápita o PGP), Tipo, Municipio y **Buscar** (prestador, contrato o NIT).
+Si escribes un número de contrato completo, o lo eliges en las sugerencias, se muestra **solo ese contrato**;
+si eliges el prestador, todos sus contratos. Meses: chips (varios a la vez) o rango **Desde / Hasta**.
+Con una modalidad elegida, **Tipo** muestra solo los tipos de esa modalidad y todo trabaja solo con esos
+contratos: Tablero, Reporte, Frecuencia de uso, Liquidación LMA, «Los filtrados arriba» al consultar el SIE y
+las descargas (el nombre del archivo lleva `_PGP` o `_Capita`). Ver [Modalidad PGP](#modalidad-pgp).
 
 ### Pestañas del Tablero
 | Pestaña | Qué muestra |
@@ -46,9 +49,12 @@ Resumen (valor contratado, radicado RS/RC, sin radicar vencido, radicado de más
 saldo de los contratos y si alcanza), facturas duplicadas, alertas, desviación por prestador o
 contrato (ordenable por %, $ o ejecución; filtro de % mínimo), periodos sin radicar y tabla
 detallada con saldo. Clic en una fila → detalle mes a mes con gráfica. Descargas en Excel y PDF.
+Si la lista trae contratos cápita y PGP, la tarjeta **Por modalidad** (y la hoja del mismo nombre en el Excel)
+separa las cifras del resumen en Cápita y PGP.
 
 ### Frecuencia de uso (permiso «Ver reporte»)
-Elige el **tipo de contrato** (o **TODOS (toda la EPS)**), los meses de atención arriba y la vista
+Elige el **tipo de contrato** (o **TODOS**: toda la EPS o, con una modalidad elegida arriba, toda la cápita o
+todos los PGP), los meses de atención arriba y la vista
 **Departamento / Municipio / Contrato**. La última columna es el **Total**. Cada celda: veces que se
 reportó y, debajo, pacientes distintos y % del grupo. El selector dice cómo se cuenta cada tipo:
 
@@ -58,6 +64,7 @@ reportó y, debajo, pacientes distintos y % del grupo. El selector dice cómo se
 | MD, MDC, MD-RCV | Solo los **medicamentos** (unidades), como la Evaluación Asistencial | Medicamentos |
 | ASE, ASB, EB, CMP, PAI | Igual que la Evaluación Cápita Asistencial (mapa CUPS → tipo de servicio; medicamentos y otros servicios por cantidad, sin quitar repetidos) | Tipos de servicio |
 | DNT (o un tipo con catálogo cargado) | Catálogo de CUPS y diagnósticos por grupo | Grupos del catálogo |
+| PGP | Todos los códigos de sus RIPS (servicios de especialidad), igual que TODOS | Igual que TODOS |
 | TODOS | Todos los códigos de todos los RIPS de la EPS, clasificados solo con las matrices (Evaluación Asistencial: asistencias, especialidades, complementarias, PAI…; matriz 3280; catálogos cargados) | Tipo de servicio, área 3280, catálogo y, aparte, «CUPS SIN CLASIFICAR» (nombre oficial de SISPRO) |
 
 Solo se muestran las actividades con registros (no salen filas vacías); con «Contar en todos los
@@ -65,7 +72,7 @@ pacientes» aparecen también las que solo tienen registros fuera del grupo.
 **Curso de vida y oportunidad**: el Excel trae la hoja «Curso de vida CUPS»: por contrato, curso de vida y
 CUPS (solo códigos CUPS), las veces y la oportunidad = días entre la atención y la radicación de la factura en
 el SIE (promedio, mínimo, máximo). La edad es la del usuario a la fecha de cada atención.
-**Modalidad** (PMS, RCV, asistenciales y TODOS): debajo de cada actividad, en gris, cuántas veces se hizo en
+**Modalidad de realización** (PMS, RCV, asistenciales, TODOS y PGP): debajo de cada actividad, en gris, cuántas veces se hizo en
 cada modalidad (Intramural, Extramural unidad móvil, domiciliaria, jornada de salud, Telemedicina…); el
 selector «Todas las modalidades» deja ver una sola (solo consultas y procedimientos traen modalidad).
 La primera vez de cada tipo se calcula en segundo plano (barra de avance); después abre al instante.
@@ -78,9 +85,10 @@ varios CUPS en una celda separados por coma o punto y coma) y diagnósticos (CIE
 mismo nombre de grupo). Reemplaza el catálogo anterior de ese tipo.
 
 ### Liquidación LMA (permiso «Ver y descargar liquidación LMA»)
-Lo que el SIE liquidó a cada contrato por cápita, mes a mes, sacado de **Gestión de Sistema Financiero →
+Lo que el SIE liquidó a cada contrato, cápita o PGP, mes a mes, sacado de **Gestión de Sistema Financiero →
 Ordenes de Pago → Prefactura** (Excel del ícono de la impresora). Usa los filtros de arriba (año, régimen,
-tipo, municipio, buscador y meses).
+modalidad, tipo, municipio, buscador y meses). Las prefacturas PGP («LIQUIDACION PGP <MES> 2026 …») no traen
+afiliados y se liquidan por anticipado (pago prospectivo), así que pueden tener meses que aún no se radican.
 
 - **Regla: siempre la última.** Por contrato, mes y régimen vale la prefactura de número más alto que trae
   ese contrato, aunque se haya hecho meses después (un ajuste de marzo hecho en julio reemplaza a marzo) o
@@ -136,6 +144,26 @@ sí)»**; la consulta automática los sigue consultando y en «Consultar en el S
 febrero. En el Reporte esos meses van al mismo tope mensual del contrato. Se cambia en `bot/otrosi.json`
 (p. ej. `{"2026": "2027-03"}` si el otrosí se alarga a marzo) y se despliega.
 
+## Modalidad PGP
+Los contratos **PGP** (Pago Global Prospectivo, número `PGP-…`) se manejan junto a los de cápita. En el SIE salen
+con el mismo filtro «Capita RS/RC» y la consulta automática los trae con los demás.
+
+- **El mes es otro**: cada factura PGP trae el RIPS de las atenciones de **ese mismo mes** (la de enero trae las de
+  enero) y **no hay factura inicial en cero**. En la cápita la factura de cada mes trae las del mes anterior. La
+  app lo tiene en cuenta en todo: Tablero (mes de atención), Reporte (mes de la factura), Frecuencia de uso y
+  descargas de RIPS. El texto de cada pantalla y del Excel dice cuál regla aplica.
+- **Plazos**: la factura PGP de un mes se radica desde el mes siguiente, igual que las atenciones de la cápita.
+  La del mes en curso no sale como pendiente.
+- **Tope mensual**: valor del contrato ÷ meses de vigencia, como en la cápita. El PGP es un valor fijo cada mes,
+  así que el margen (±10 % por defecto) señala lo que se sale de ese valor.
+- **Validación factura vs RIPS**: la factura PGP debe traer las atenciones de su mismo mes. Un RIPS en cero se
+  marca para revisar.
+- **Frecuencia de uso**: PGP cuenta todos los códigos de sus RIPS, como TODOS.
+- **Liquidación LMA**: el SIE también liquida los PGP («LIQUIDACION PGP <MES> 2026 …»), sin afiliados y por
+  anticipado. Vale la misma regla: siempre la última prefactura por contrato, mes y régimen.
+- **Otrosí**: por ahora no se aplica a los contratos PGP.
+- Valor del contrato: listado `CONTRATOS_PGP_2026`. Para agregar contratos ver `docs/SERVIDOR.md`.
+
 ## Cómo se decide el periodo (mes de cápita) — modelo VENCIDO
 
 La cápita se radica vencida: **la radicación de cada mes trae el RIPS de las atenciones del
@@ -146,6 +174,8 @@ cero**. Por eso:
 - Soporte en cero (solo encabezado de factura) = **primer mes de vigencia** del contrato
   (fuente `INICIAL`); si ese mes ya está ocupado, el mes anterior al primer periodo confirmado,
   y si no, el siguiente libre (fuente `ESTIMADO`).
+- **PGP**: mes de la factura = mes de las atenciones (sin + 1). Un soporte PGP en cero queda `ESTIMADO`, a revisar
+  (ver [Modalidad PGP](#modalidad-pgp)).
 
 ### Detalle del cálculo de fechas
 

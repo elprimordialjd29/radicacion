@@ -48,6 +48,7 @@ load_dotenv(BOT / ".env")
 TOKEN = os.getenv("WORKER_TOKEN", "")
 sys.path.insert(0, str(BOT))
 import rips_json  # noqa: E402  (convertidor plano → JSON Res. 2275)
+from modalidad import mes_factura  # noqa: E402  (Cápita / PGP: mes de la factura que trae cada mes de atención)
 from seguridad import Seguridad, enviar_correo  # noqa: E402
 from frecuencia import Frecuencia, ultimos_por_regimen  # noqa: E402
 PY = str(BOT / ".venv" / "bin" / "python")
@@ -181,9 +182,10 @@ def real(anio, m):
     return t // 12, t % 12 + 1
 
 
-def capita_de(anio, m):
-    """Mes de atención m (1-24) → mes de cápita en que llega su RIPS (modelo vencido: el mes siguiente)."""
-    return real(anio, m + 1)
+def capita_de(anio, m, contrato):
+    """Mes de atención m (1-24) → mes de la factura que trae su RIPS: cápita el mes siguiente (modelo vencido),
+    PGP el mismo mes."""
+    return mes_factura(anio, m, contrato)
 
 
 def tipo_de(r):
@@ -708,8 +710,8 @@ def rips(contrato: str, anio: int, mes: str = "", regimen: str = "", formato: st
     if mes < 1 or mes > 24:
         raise HTTPException(400, "Mes inválido")
     if por == "atencion":
-        # por MES DE LAS ATENCIONES del RIPS (modelo vencido: mes de cápita - 1); excluye los RIPS en cero
-        a_cap, m_cap = capita_de(anio, mes)
+        # por MES DE LAS ATENCIONES del RIPS (cápita: mes de la factura - 1; PGP: el mismo); excluye los RIPS en cero
+        a_cap, m_cap = capita_de(anio, mes, contrato)
         sql = ("SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                "AND periodo_mes=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') AND estado NOT LIKE 'NO VIGENTE%'")
         params = [contrato, a_cap, m_cap]
@@ -783,8 +785,8 @@ def _rips_unificado(contrato, anio, meses, regimen, formato, hist):
     carpeta = BOT / "descargas" / "soportes" / _limpio(contrato)
     textos, incluidos = [], []
     with closing(sqlite3.connect(hist)) as con:
-        for m in lista:   # mes de atención m → viene en la cápita de m+1
-            a_cap, m_cap = capita_de(anio, m)
+        for m in lista:   # mes de atención m → viene en la factura de m+1 (cápita) o de m (PGP)
+            a_cap, m_cap = capita_de(anio, m, contrato)
             filas = ultimos_por_regimen(con.execute(   # si volvió a cargar ese mes: solo el último cargue
                 "SELECT recepcion, regimen, fecha_recepcion FROM registros WHERE contrato=? AND periodo_anio=? "
                 "AND periodo_mes=? AND regimen=? AND (fuente LIKE 'CONSULTAS%' OR fuente LIKE 'OTROS%') "

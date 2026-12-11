@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.21.0 — 2026-12-11
+- **Modalidad PGP.** Entran los 10 contratos PGP 2026 (Pago Global Prospectivo) junto a los 144 de cápita. Los
+  prestadores que ya existían (mismo NIT) conservan el nombre que ya tenían. En el SIE
+  salen con «Capita RS/RC» (columna «Tipo Contrato» = PGP) y la consulta automática los trae con los demás.
+  - Filtro **Modalidad** (Todas, Cápita, PGP): Tablero, Reporte, Frecuencia de uso, Liquidación LMA, consultas y
+    descargas trabajan con esa modalidad. «Tipo» muestra solo sus tipos y los archivos llevan `_PGP` o `_Capita`.
+  - **El mes de cada factura sigue su modalidad.** En PGP cada factura trae el RIPS de las atenciones de ese mismo
+    mes y no hay factura inicial en cero; en la cápita trae las del mes anterior. El bot guarda el periodo con la
+    regla de cada contrato (`bot/modalidad.py`) y corrige una sola vez lo PGP ya guardado con la regla de la
+    cápita. Tablero, Reporte, Frecuencia de uso y descargas de RIPS por mes de atención usan la misma regla.
+  - Reporte: tarjeta y hoja Excel **Por modalidad**. Textos, columna del mes y validación factura vs RIPS según la
+    modalidad («mismo mes» en PGP). La factura PGP del mes en curso no sale como pendiente.
+  - Frecuencia de uso: PGP cuenta todos los códigos de sus RIPS. TODOS sigue la modalidad elegida (toda la
+    cápita, todos los PGP o toda la EPS).
+  - El listado de contratos lo manda el servidor: un tablero abierto desde antes ya no borra contratos nuevos al
+    lanzar una consulta.
+  - Un número del listado no era el del SIE (`-4-` en vez de `-04-`): queda con el número del SIE.
+  - El otrosí (hasta febrero de 2027) no se aplica a los PGP.
+  - Pruebas: `bot/tests/test_pgp.py` (5) y `bot/tests/test_pgp_bot.py` (3, con el venv del servidor).
+
 ## 0.20.0 — 2026-12-03
 - **El TXT que entrega la app ya no trae líneas corridas, y un botón nuevo baja el original del SIE.** El SIE no
   protege las comas del nombre del medicamento u otro servicio ni las del n.º de autorización de la consulta, y

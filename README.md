@@ -1,11 +1,11 @@
-# Radicasión — seguimiento de radicación de contratos cápita
+# Radicasión — seguimiento de radicación de contratos cápita y PGP
 
 Automatiza la consulta de **Gestión de Cuentas Médicas → Consulta Recepción** en el
-SIE de Dusakawi EPSI. Para cada contrato capitado (RS y RC) identifica **qué periodos están
+SIE de Dusakawi EPSI. Para cada contrato cápita o PGP (RS y RC) identifica **qué periodos están
 radicados y cuáles faltan**, descarga los **soportes RIPS** y calcula el mes con las **fechas de
 atención que trae el RIPS**. Lo publica en un **tablero web** con usuarios y permisos.
 
-Versión actual: **0.13.0** (ver [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.21.0** (ver [CHANGELOG.md](CHANGELOG.md)).
 
 ```
  Usuarios ──► radicacion.vercel.app (Vercel)                    VPS Contabo (worker)

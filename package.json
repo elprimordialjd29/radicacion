@@ -1,7 +1,7 @@
 {
   "name": "radicasion",
-  "version": "0.20.0",
-  "description": "Seguimiento de radicación de contratos cápita (SIE Dusakawi) + dashboard en Vercel",
+  "version": "0.21.0",
+  "description": "Seguimiento de radicación de contratos cápita y PGP (SIE Dusakawi) + dashboard en Vercel",
   "directories": {
     "doc": "docs"
   },

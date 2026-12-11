@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Radicación Cápita</title>
+<title>Radicación Cápita y PGP</title>
 <style>
 :root {
   --page: #f9f9f7; --surface: #fcfcfb; --surface-2: #f0efec; --border: #e2e1dc;
@@ -219,6 +219,7 @@ tr:hover td { background: var(--surface-2); }
 .aviso-plazo { background: var(--warning-bg); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; line-height: 1.6; }
 .aviso-plazo .btn { margin-left: 6px; }
 .rv-res { padding: 14px 16px; margin-bottom: 14px; }
+.rv-mod { margin-bottom: 14px; } .rv-mod td small { display: block; font-size: 11px; color: var(--ink-3); font-weight: 400; }
 .rv-pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .rv-paso { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
 .rv-paso-alerta { box-shadow: inset 3px 0 0 var(--critical); }
@@ -390,7 +391,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
 <div class="wrap">
   <header>
     <div>
-      <h1>Radicación de contratos cápita</h1>
+      <h1>Radicación de contratos cápita y PGP</h1>
       <div class="sub" id="actualizado">Cargando…</div>
     </div>
     <div class="cab-acc">
@@ -410,7 +411,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita · v0.20.0</div>
+          <div class="usr-ver">Radicación cápita y PGP · v0.21.0</div>
         </div>
       </div>
     </div>
@@ -420,6 +421,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
   <div class="filters">
     <label>Año <select id="fAnio"></select></label>
     <label>Régimen <select id="fReg"><option value="">Todos</option><option value="RS">Subsidiado (RS)</option><option value="RC">Contributivo (RC)</option></select></label>
+    <label>Modalidad <select id="fMod" title="Modalidad de contratación"><option value="">Todas</option><option>Cápita</option><option value="PGP">PGP</option></select></label>
     <label>Tipo <select id="fTipo"><option value="">Todos</option></select></label>
     <label>Municipio <select id="fMuni"><option value="">Todos</option></select></label>
     <div class="search">
@@ -466,7 +468,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <div class="fld"><span class="lbl">Régimen</span>
             <label class="chk"><input type="checkbox" class="cReg" value="RS" checked disabled> Subsidiado (Capita RS)</label>
             <label class="chk"><input type="checkbox" class="cReg" value="RC" checked disabled> Contributivo (Capita RC)</label>
-            <small class="muted" style="display:block">Siempre se consultan los dos regímenes.</small>
+            <small class="muted" style="display:block">Siempre se consultan los dos regímenes. En el SIE, «Capita RS/RC» trae los contratos cápita y PGP.</small>
           </div>
           <div style="margin-top:8px"><button class="btn primary" id="btnConsultar">▶ Consultar en SIE</button></div>
           <div class="aviso" id="cAviso">La consulta corre en el servidor; puedes cerrar esta página y volver luego.</div>
@@ -521,7 +523,7 @@ const fmtN = (n) => (n || 0).toLocaleString('es-CO');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 let D = null;
-const st = { anio: null, meses: [], tipo: '', muni: '', texto: '', tab: 'matriz', reg: '' };
+const st = { anio: null, meses: [], mod: '', tipo: '', muni: '', texto: '', tab: 'matriz', reg: '' };
 try { const t = localStorage.getItem('rad-tema'); if (t) document.documentElement.dataset.theme = t; } catch {}
 
 $('#btnTema').onclick = () => {
@@ -574,7 +576,7 @@ function preparar() {
   D.idxAt = {};                                   // contrato -> 'anio-mesAtención' -> [registros con atenciones]
   for (const r of D.registros) {
     if (!r.periodo_anio || !r.periodo_mes || !/^(CONSULTAS|OTROS)/.test(r.fuente || '')) continue;
-    const a = r.periodo_mes === 1 ? r.periodo_anio - 1 : r.periodo_anio, m = r.periodo_mes === 1 ? 12 : r.periodo_mes - 1;
+    const [a, m] = real(r.periodo_anio, r.periodo_mes - desfase(r.contrato));   // cápita: mes anterior a la factura; PGP: el mismo
     ((D.idxAt[r.contrato] ??= {})[a + '-' + m] ??= []).push(r);
   }
   // si el prestador volvió a cargar el RIPS del mismo mes y régimen y el SIE deja las dos radicaciones vigentes,
@@ -582,7 +584,7 @@ function preparar() {
   // «Fecha Recepción» puede quedar vieja cuando se vuelve a cargar el RIPS de la misma factura)
   const claveCargue = (r) => String(r.recepcion || '').replace(/\D/g, '').padStart(12, '0') + '|' + String(r.fecha_recepcion || '');
   // cargues que el SIE ya no muestra como radicados (el prestador los anuló o los volvió a cargar)
-  D.noVigIdx = {};                                // contrato -> 'anio-mesCápita' -> [registros NO VIGENTE]
+  D.noVigIdx = {};                                // contrato -> 'anio-mesFactura' -> [registros NO VIGENTE]
   for (const r of D.no_vigentes || []) {
     if (!r.periodo_mes) continue;
     ((D.noVigIdx[r.contrato] ??= {})[(r.periodo_anio || '') + '-' + r.periodo_mes] ??= []).push(r);
@@ -609,8 +611,7 @@ function preparar() {
   const hoyA = new Date();
   if (st.anio === hoyA.getFullYear() && lista.includes(st.anio - 1) && mesesOtrosi(st.anio - 1) >= hoyA.getMonth() + 1) st.anio -= 1;
   $('#fAnio').value = st.anio;
-  const tipos = [...new Set(D.contratos.map((c) => tipoDe(c.contrato)))].sort();
-  $('#fTipo').innerHTML += tipos.map((t) => `<option>${esc(t)}</option>`).join('');
+  llenarTipos();
   const munis = [...new Set(D.contratos.map((c) => c.municipio).filter(Boolean))].sort();
   $('#fMuni').innerHTML += munis.map((m) => `<option>${esc(m)}</option>`).join('');
   const f = new Date(D.generado);
@@ -619,6 +620,40 @@ function preparar() {
   st.meses = []; // vacío = todos los meses
 }
 const tipoDe = (c) => (c.match(/^[A-Z]+(?:-[A-Z]+)?(?=-\d)/) || [c.split('-')[0]])[0];
+// modalidad de contratación: PGP (Pago Global Prospectivo, «PGP-…») o Cápita (todos los demás). En el SIE las dos
+// salen con el filtro «Capita RS/RC»; su columna «Tipo Contrato» dice «PGP» o «Capitado».
+const modalidadDe = (c) => (tipoDe(c).split('-')[0] === 'PGP' ? 'PGP' : 'Cápita');   // igual que bot/modalidad.py
+const deModalidad = (c) => !st.mod || modalidadDe(c.contrato) === st.mod;
+// meses entre las atenciones del RIPS y la factura que las trae (igual que bot/modalidad.py): cápita 1 (modelo vencido:
+// la factura de abril trae las atenciones de marzo); PGP 0 (la factura de cada mes trae las de ese mismo mes)
+const desfase = (contrato) => (modalidadDe(contrato) === 'PGP' ? 0 : 1);
+// para los plazos, la factura PGP del mes m equivale a la cápita de m+1: las dos traen las atenciones de m y se radican desde m+1
+const mesPlazo = (c, m) => m + 1 - desfase(c.contrato);
+// mes de la vista → 0 = mes actual, 1 = el próximo, -1 = el anterior…
+const desdeHoy = (m) => { const hoy = new Date(); return (st.anio - hoy.getFullYear()) * 12 + (m - 1) - hoy.getMonth(); };
+// listado de donde sale el valor de los contratos y cómo se lee el mes de cada factura, según las modalidades de la lista
+const listadoValor = (lista = filtrados()) => ({ 'Cápita': 'CONTRATOS_CAPITADOS_2026', PGP: 'CONTRATOS_PGP_2026' }[modalidadDeLista(lista)]
+  || 'CONTRATOS_CAPITADOS_2026 y CONTRATOS_PGP_2026');
+const reglaMes = (lista = filtrados()) => ({
+  'Cápita': 'Mes de cápita = mes de las atenciones del RIPS + 1 (modelo vencido; la cápita inicial va con RIPS en cero)',
+  PGP: 'Mes de la factura PGP = el mismo mes de las atenciones del RIPS (no hay factura inicial en cero)',
+}[modalidadDeLista(lista)] || 'Mes de la factura: cápita = mes de las atenciones del RIPS + 1 (modelo vencido; la cápita inicial va con RIPS en cero); PGP = el mismo mes de las atenciones');
+// modalidades que trae una lista de contratos: 'Cápita', 'PGP' o 'Cápita y PGP'
+function modalidadDeLista(lista) {
+  const hay = new Set(lista.map((c) => modalidadDe(c.contrato)));
+  return hay.size === 1 ? [...hay][0] : 'Cápita y PGP';
+}
+// texto de la modalidad elegida para títulos y nombres de archivo (sin filtro: la de la lista)
+function modalidadTxt(lista = filtrados()) { return st.mod || modalidadDeLista(lista); }
+// sufijo de los nombres de archivo cuando se filtra una modalidad (sin tildes)
+const sufMod = () => (st.mod ? '_' + (st.mod === 'PGP' ? 'PGP' : 'Capita') : '');
+// el filtro «Tipo» muestra solo los tipos de la modalidad elegida
+function llenarTipos() {
+  const tipos = [...new Set(D.contratos.filter(deModalidad).map((c) => tipoDe(c.contrato)))].sort();
+  if (st.tipo && !tipos.includes(st.tipo)) st.tipo = '';
+  $('#fTipo').innerHTML = '<option value="">Todos</option>' + tipos.map((t) => `<option>${esc(t)}</option>`).join('');
+  $('#fTipo').value = st.tipo;
+}
 // mes de la vista del año → [año, mes] reales (13 = enero del año siguiente) y la clave «año-mes» de los índices
 const real = (anio, m) => { const t = anio * 12 + (m - 1); return [Math.floor(t / 12), (t % 12) + 1]; };
 const clave = (anio, m) => real(anio, m).join('-');
@@ -627,6 +662,7 @@ function mesesOtrosi(anio) {
   let n = 0;
   for (const c of D?.contratos || []) {
     if (!c.fin_otrosi || !String(c.fin || '').startsWith(anio + '-')) continue;
+    if (st.mod && modalidadDe(c.contrato) !== st.mod) continue;   // con PGP elegido no salen meses de otrosí (no tienen)
     const [a, m] = c.fin_otrosi.split('-').map(Number);
     n = Math.max(n, (a - anio) * 12 + m - 12);
   }
@@ -635,7 +671,8 @@ function mesesOtrosi(anio) {
 // meses de otrosí de UN contrato (los que van después de su fin)
 const otrosiDe = (c) => { if (!c.fin_otrosi || !c.fin) return 0; const a = new Date(c.fin + 'T00:00'), b = new Date(c.fin_otrosi + 'T00:00');
   return Math.max(0, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()); };
-// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1; los meses del otrosí solo si esa cápita está dentro del otrosí
+// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1 (PGP: con su factura de m, sin otrosí); los meses del otrosí
+// solo si esa cápita está dentro del otrosí
 const aplicaAt = (m) => m <= 12 || m + 1 <= 12 + mesesOtrosi(st.anio);
 const vigAt = (c, anio, m) => vigente(c, anio, m) && (m <= 12 || vigente(c, anio, m + 1));
 
@@ -682,7 +719,7 @@ function fechaCargue(r) {
   return tardio ? { f: vis, detectado: true } : { f: rec, detectado: false };
 }
 const ddmm = (f) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '');
-// cargues anteriores del mismo mes de cápita y régimen (anulados o con número de recepción menor)
+// cargues anteriores del mismo mes de factura y régimen (anulados o con número de recepción menor)
 function cargesPrevios(r) {
   const k = r.periodo_anio + '-' + r.periodo_mes, num = (x) => +String(x.recepcion || '').replace(/\D/g, '') || 0;
   const viejosNv = (D.noVigIdx[r.contrato]?.[k] || []).filter((x) => (x.regimen || 'RS') === (r.regimen || 'RS') && num(x) < num(r)
@@ -695,18 +732,19 @@ function botonesRips(contrato, anio, mes, regimen, por = 'capita') {
   const etq = (r ? ` ${r}` : '') + (por === 'atencion' ? ` · atenciones de ${MESES_L[mes - 1]}` : '');
   return `<span class="dl"><a href="${ripsUrl(contrato, anio, mes, r, 'txt', por)}" title="Descargar RIPS${etq} en TXT, sin líneas corridas (la coma que el SIE deja dentro de un nombre va con punto)">TXT</a><a href="${ripsUrl(contrato, anio, mes, r, 'json', por)}" title="Descargar RIPS${etq} en JSON (Res. 2275)">JSON</a><a href="${ripsUrl(contrato, anio, mes, r, 'sie', por)}" title="Descargar RIPS${etq}: TXT original del SIE, idéntico byte por byte (puede traer líneas corridas)">SIE</a></span>`;
 }
-// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1; mientras esa cápita esté en plazo, no es faltante
+// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1 o con la factura PGP de m; las dos se radican desde m+1:
+// mientras ese mes esté en plazo, no es faltante
 function atencionEnPlazo(m) { return m + 1 > 12 + mesesOtrosi(st.anio) && m >= 12 ? false : enPlazo(m + 1); }
 function filtrados() {
   const t = st.texto.toLowerCase();
   // si el texto es exactamente un número de contrato, solo ese contrato
   if (t && D.contratos.some((c) => c.contrato.toLowerCase() === t)) {
-    return D.contratos.filter((c) => c.contrato.toLowerCase() === t && (!st.tipo || tipoDe(c.contrato) === st.tipo) && (!st.muni || c.municipio === st.muni));
+    return D.contratos.filter((c) => c.contrato.toLowerCase() === t && deModalidad(c) && (!st.tipo || tipoDe(c.contrato) === st.tipo) && (!st.muni || c.municipio === st.muni));
   }
   // si el texto es exactamente un prestador (elegido de las sugerencias) se filtra solo ese
   const exacto = t && D.contratos.some((c) => (c.prestador || '').toLowerCase() === t);
   return D.contratos.filter((c) =>
-    (!st.tipo || tipoDe(c.contrato) === st.tipo) && (!st.muni || c.municipio === st.muni) &&
+    deModalidad(c) && (!st.tipo || tipoDe(c.contrato) === st.tipo) && (!st.muni || c.municipio === st.muni) &&
     (!t || (exacto ? (c.prestador || '').toLowerCase() === t
                    : [c.contrato, c.prestador, c.nit, c.municipio].join(' ').toLowerCase().includes(t))));
 }
@@ -903,8 +941,11 @@ function renderTabla(lista, meses) {
           return `<td><div class="celda">${mesCel}${lineas.join('')}</div></td>`;
         }
         if (!vigAt(c, st.anio, m)) { fila.push('Fuera de vigencia'); return `<td><div class="celda">${mesCel}<span class="st na">—</span></div></td>`; }
-        if (atencionEnPlazo(m)) { fila.push('En plazo'); return `<td><div class="celda">${mesCel}<span class="st nc" title="Su RIPS llega con la cápita de ${MESES_L[m % 12]}, aún en plazo">⏳</span></div></td>`; }
-        const capK = clave(st.anio, m + 1);
+        if (atencionEnPlazo(m)) {
+          const llega = desfase(c.contrato) ? `con la cápita de ${MESES_L[m % 12]}` : `con la factura PGP de ${MESES_L[(m - 1) % 12]}, que se radica desde ${MESES_L[m % 12]}`;
+          fila.push('En plazo'); return `<td><div class="celda">${mesCel}<span class="st nc" title="Su RIPS llega ${llega}: aún en plazo">⏳</span></div></td>`;
+        }
+        const capK = clave(st.anio, m + desfase(c.contrato));   // mes de la factura que trae esas atenciones
         const anulados = (D.noVigIdx[c.contrato]?.[capK] || []).filter((x) => (!st.reg || x.regimen === st.reg) && /^(CONSULTAS|OTROS)/.test(x.fuente || ''));
         if (anulados.length) {
           const tipA = `RIPS con atenciones de ${MESES_L[m - 1]} anulado en el SIE y aún sin nuevo cargue: ${anulados.map((x) => `${x.regimen || 'RS'} recepción ${x.recepcion} (${fmtN(x.n_usuarios || 0)} usuarios, cargada ${_dia(x.fecha_recepcion)}, dejó de estar radicada el ${_dia(x.ultima_vez)})`).join('; ')}`;
@@ -924,6 +965,7 @@ function renderTabla(lista, meses) {
     for (const c of lista) {
       const pend = [];
       for (const m of selMeses(meses)) {
+        if (!desfase(c.contrato) && desdeHoy(mesPlazo(c, m)) > 0) continue;   // PGP del mes en curso: se radica el próximo mes
         const e = estado(c, st.anio, m);
         if (['no', 'err', 'nc'].includes(e.k)) pend.push({ m, e });
       }
@@ -994,11 +1036,7 @@ const ATIPICO = 50;   // más de 50 % sobre el tope = cifra atípica, revisar
 // meses "en plazo": el prestador aún puede radicarlos (radican ~2 meses después del periodo)
 let repPlazo = 2;
 try { repPlazo = +(localStorage.getItem('rad-plazo') ?? 2); } catch {}
-function enPlazo(m) {
-  const hoy = new Date();
-  const idx = (st.anio - hoy.getFullYear()) * 12 + (m - 1) - hoy.getMonth();   // 0 = mes actual
-  return idx > -repPlazo;
-}
+function enPlazo(m) { return desdeHoy(m) > -repPlazo; }
 
 // análisis mes a mes de un contrato: tope mensual, radicado, exceso (desviación) y saldo por radicar
 function analisisContrato(c, mesesSel) {
@@ -1020,7 +1058,7 @@ function analisisContrato(c, mesesSel) {
       const v = regs.filter((r) => r.regimen === rg).map((r) => r.valor || 0);
       return v.some((x, i) => v.some((y, j) => j > i && Math.abs(x - y) <= Math.max(x, y) * 0.005));
     });
-    const plazo = !regs.length && enPlazo(m);
+    const plazo = !regs.length && enPlazo(mesPlazo(c, m));   // PGP: su factura de m se radica como la cápita de m+1
     return { m, e, k: plazo ? 'plazo' : e.k === 'ok' ? (est ? 'est' : ini ? 'ini' : 'ok') : e.k, regs, rs, rc, rad, pct, dup, plazo,
       exceso: fuera ? rad - tope : 0, dentro: !fuera && rad > tope, atipico: pct > 100 + ATIPICO,
       saldo: plazo ? 0 : Math.max(0, tope - rad) };
@@ -1079,21 +1117,21 @@ function ordenar(lista) {
 // balance del año: reparte el valor contratado de cada mes vigente en radicado / pendiente vencido / en plazo / meses por venir,
 // para que el "saldo" no parezca plata disponible (casi todo son meses que aún no llegan o que el prestador no ha radicado)
 function balanceAnual(As, meses) {
-  const hoy = new Date(), B = { valor: 0, valRad: 0, rad: 0, pend: 0, nPend: 0, plazo: 0, nPlazo: 0, futuro: 0, nFut: 0, conRad: 0, sinRad: 0, valSinRad: 0, mesesRad: 0, debajo: 0, dentro: 0 };
+  const B = { valor: 0, valRad: 0, rad: 0, pend: 0, nPend: 0, plazo: 0, nPlazo: 0, futuro: 0, nFut: 0, conRad: 0, sinRad: 0, valSinRad: 0, mesesRad: 0, debajo: 0, dentro: 0 };
   for (const A of As) {
     let algo = false, valC = 0;
     for (const m of meses) {
       if (!vigente(A.c, st.anio, m)) continue;
       valC += A.tope;
       const e = estado(A.c, st.anio, m);
-      const idx = (st.anio - hoy.getFullYear()) * 12 + (m - 1) - hoy.getMonth();   // 0 = mes actual
+      const mp = mesPlazo(A.c, m), idx = desdeHoy(mp);   // 0 = mes actual (PGP: el mes en curso aún está por venir)
       if (e.k === 'ok') {
         algo = true; B.valRad += A.tope; B.rad += e.valor; B.mesesRad++;
         if (e.valor < A.tope) B.debajo += A.tope - e.valor;
         else if (e.valor <= A.tope * (1 + repMargen / 100)) B.dentro += e.valor - A.tope;
       }
       else if (idx > 0) { B.futuro += A.tope; B.nFut++; }
-      else if (enPlazo(m)) { B.plazo += A.tope; B.nPlazo++; }
+      else if (enPlazo(mp)) { B.plazo += A.tope; B.nPlazo++; }
       else { B.pend += A.tope; B.nPend++; }
     }
     B.valor += valC;
@@ -1124,7 +1162,13 @@ function datosReporte(lista, mesesTodos) {
   ordenar(grupos);
   if (repMinPct > 0) for (let i = grupos.length - 1; i >= 0; i--) if (!(grupos[i].pctExc >= repMinPct)) grupos.splice(i, 1);
   const hoy = new Date();
-  return { meses, As, T, B: balanceAnual(As, meses.length === mesesTodos.length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : meses),   // todos los meses → año completo, para ver lo que aún no llega
+  const mesesB = meses.length === mesesTodos.length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : meses;   // todos los meses → año completo, para ver lo que aún no llega
+  // por modalidad de contratación (Cápita / PGP): las mismas cifras del resumen, separadas
+  const porMod = ['Cápita', 'PGP'].map((mod) => {
+    const Am = As.filter((A) => modalidadDe(A.c.contrato) === mod), suma = (k) => Am.reduce((t, A) => t + A[k], 0);
+    return Am.length && { mod, n: Am.length, B: balanceAnual(Am, mesesB), exc: suma('exceso'), valor: suma('valor'), radC: suma('radC'), saldoC: suma('saldoC') };
+  }).filter(Boolean);
+  return { meses, As, T, B: balanceAnual(As, mesesB), porMod,
      porPrest, grupos, mesActual: hoy.getFullYear() === st.anio && meses.includes(hoy.getMonth() + 1) };
 }
 // ¿el saldo del contrato alcanza para pagar al tope los meses que aún no tienen factura?
@@ -1132,6 +1176,23 @@ const alcanceTxt = (saldo, falta) => (saldo >= falta
   ? `<span class="desv-pos">alcanza</span> (quedan ${fmtCOP(saldo - falta)})`
   : `<span class="desv-neg">no alcanza: faltan ${fmtCOP(falta - saldo)}</span>`);
 const signoS = (v) => (v < 0 ? '−' : '') + fmtCOP(Math.abs(v));
+// tarjeta «Por modalidad» del reporte: solo cuando la lista trae contratos cápita y PGP
+function tarjetaModalidades(R) {
+  if (R.porMod.length < 2) return '';
+  const filas = R.porMod.map((x) => {
+    const cobrable = x.B.valRad + x.B.pend;
+    return `<tr><td><b>${x.mod}</b><small>${x.mod === 'PGP' ? 'Pago Global Prospectivo' : 'Capitación'}</small></td>
+      <td class="num">${fmtN(x.n)}</td><td class="num">${fmtCOP(x.B.valor)}</td>
+      <td class="num">${fmtCOP(x.B.rad)}<small>${cobrable ? (x.B.rad / cobrable * 100).toFixed(1) : '0'}% de lo que ya se podía cobrar</small></td>
+      <td class="num ${x.B.pend ? 'desv-neg' : ''}">${fmtCOP(x.B.pend)}<small>${fmtN(x.B.nPend)} meses vencidos</small></td>
+      <td class="num ${x.exc > 0 ? 'desv-neg' : ''}">${x.exc > 0 ? '+' + fmtCOP(x.exc) : '$0'}</td>
+      <td class="num ${x.saldoC < 0 ? 'desv-neg' : ''}">${signoS(x.saldoC)}<small>${x.valor ? (x.radC / x.valor * 100).toFixed(1) : 0}% ejecutado de ${fmtCOP(x.valor)}</small></td></tr>`;
+  });
+  return `<section class="card rv-mod"><div class="rp-sec-h"><h2>Por modalidad</h2><span class="sub">las mismas cifras del resumen, separadas por modalidad de contratación</span></div>
+    <div class="tbl-wrap"><table class="rp-tabla"><thead><tr><th>Modalidad</th><th class="num">Contratos</th><th class="num">1 · Valor contratado</th><th class="num">2 · Radicado</th>
+      <th class="num">3 · Sin radicar (vencido)</th><th class="num">4 · Radicado de más</th><th class="num">5 · Saldo de los contratos</th></tr></thead>
+    <tbody>${filas.join('')}</tbody></table></div></section>`;
+}
 const signo = (v) => (v < 0 ? '−' : '+') + fmtCOP(Math.abs(v));
 const mesesTxt = (set) => [...set].sort((a, b) => a - b).map((m) => MESES[m - 1]).join(', ');
 
@@ -1175,9 +1236,9 @@ function renderReporteVista(lista, mesesTodos) {
   $('#vistaReporte').innerHTML = `
   <section class="rp-cab card">
     <div>
-      <div class="rp-kicker">Reporte de radicación cápita</div>
+      <div class="rp-kicker">Reporte de radicación · ${esc(modalidadTxt(lista))}</div>
       <h2 class="rp-titulo">${periodoTxt()}</h2>
-      <div class="sub">${st.reg ? 'Régimen ' + st.reg : 'Régimen subsidiado + contributivo'} · ${R.As.length} contratos vigentes${st.texto || st.tipo || st.muni ? ' (filtrados)' : ''} · corte ${new Date(D.generado).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+      <div class="sub">${st.reg ? 'Régimen ' + st.reg : 'Régimen subsidiado + contributivo'} · ${R.As.length} contratos vigentes${st.texto || st.mod || st.tipo || st.muni ? ' (filtrados)' : ''} · corte ${new Date(D.generado).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</div>
     </div>
     <div class="rp-acciones" data-perm="descargar_reportes" ${puede('descargar_reportes') ? '' : 'hidden'}>
       <button class="btn primary" id="rpExcel">⬇ Descargar Excel</button>
@@ -1187,7 +1248,9 @@ function renderReporteVista(lista, mesesTodos) {
 
   <section class="rp-param">
     <span class="rp-p"><b>Tope mensual</b> = valor contrato ÷ meses de vigencia (RS + RC)</span>
-    <span class="rp-p"><b>Mes de cápita</b> = mes siguiente a las atenciones del RIPS (modelo vencido)</span>
+    <span class="rp-p">${{ 'Cápita': '<b>Mes de cápita</b> = mes siguiente a las atenciones del RIPS (modelo vencido)',
+      PGP: '<b>Mes de la factura PGP</b> = el mismo mes de las atenciones del RIPS' }[modalidadDeLista(lista)]
+      || '<b>Mes de la factura</b>: cápita = mes siguiente a las atenciones del RIPS (modelo vencido) · PGP = el mismo mes de las atenciones'}</span>
     <span class="rp-p">Margen aceptable <span class="seg" id="rvMargen">${[5, 10, 15, 20].map((m) => `<button data-v="${m}" aria-pressed="${repMargen === m}">±${m}%</button>`).join('')}</span></span>
     <span class="rp-p">Plazo de radicación <span class="seg" id="rvPlazo">${[1, 2, 3].map((m) => `<button data-v="${m}" aria-pressed="${repPlazo === m}">${m} mes${m > 1 ? 'es' : ''}</button>`).join('')}</span></span>
   </section>
@@ -1232,6 +1295,8 @@ function renderReporteVista(lista, mesesTodos) {
       <span><i style="background:var(--ink-3)"></i>No han llegado ${fmtCOP(B.futuro)} (${fmtN(B.nFut)})</span>
     </div>
   </section>
+
+  ${tarjetaModalidades(R)}
 
   <div class="card rp-dup" id="rpDup"><div class="rp-sec-h"><h2>Facturas duplicadas o sospechosas</h2><span class="sub">analizando soportes RIPS…</span></div></div>
 
@@ -1399,9 +1464,12 @@ function graficaMeses(A) {
 }
 
 function explicacion(A) {
-  const intro = `El contrato vale <b>${fmtCOP(A.valor)}</b> para <b>${A.mv} meses</b>, así que el <b>tope mensual es ${fmtCOP(A.tope)}</b> (RS + RC). ` +
-    `Como la cápita se liquida por UPC × usuarios, se acepta una variación de <b>±${repMargen}%</b> (hasta ${fmtCOP(A.tope * (1 + repMargen / 100))}). ` +
-    `<span class="muted">Modelo vencido: la radicación de cada mes trae el RIPS de las atenciones del mes anterior; la <b>cápita inicial</b> (primer mes) va con el RIPS en cero.</span>`;
+  const pgp = !desfase(A.c.contrato);
+  const intro = `El contrato vale <b>${fmtCOP(A.valor)}</b> para <b>${A.mv} meses</b>, así que el <b>tope mensual es ${fmtCOP(A.tope)}</b> (RS + RC). ` + (pgp
+    ? `Es un <b>PGP</b> (pago global prospectivo): un valor fijo cada mes; con el margen de <b>±${repMargen}%</b> (hasta ${fmtCOP(A.tope * (1 + repMargen / 100))}) se señala lo que se sale de ese valor. ` +
+      `<span class="muted">PGP: la factura de cada mes trae el RIPS de las atenciones de ese mismo mes; no hay factura inicial en cero.</span>`
+    : `Como la cápita se liquida por UPC × usuarios, se acepta una variación de <b>±${repMargen}%</b> (hasta ${fmtCOP(A.tope * (1 + repMargen / 100))}). ` +
+      `<span class="muted">Modelo vencido: la radicación de cada mes trae el RIPS de las atenciones del mes anterior; la <b>cápita inicial</b> (primer mes) va con el RIPS en cero.</span>`);
   const items = [];
   if (A.sobre.length) {
     items.push(`<b class="desv-neg">Desviación: +${fmtCOP(A.exceso)}</b> — superó el tope + ${repMargen}% en <b>${listaMeses(A.sobre)}</b>:` +
@@ -1409,7 +1477,7 @@ function explicacion(A) {
   } else {
     items.push(`<b class="desv-pos">Sin desviación</b>: ningún mes supera el tope + ${repMargen}%.`);
   }
-  if (A.dentro.length) items.push(`Por encima del tope pero <b>dentro del margen</b> (variación normal de la liquidación por UPC): ${A.dentro.map((f) => `${MESES_L[f.m - 1]} (+${(f.pct - 100).toFixed(1)}%)`).join(', ')}.`);
+  if (A.dentro.length) items.push(`Por encima del tope pero <b>dentro del margen</b> (${pgp ? 'diferencia pequeña frente al valor fijo del PGP' : 'variación normal de la liquidación por UPC'}): ${A.dentro.map((f) => `${MESES_L[f.m - 1]} (+${(f.pct - 100).toFixed(1)}%)`).join(', ')}.`);
   if (A.duplicados.length) items.push(`<b class="desv-neg">⚠ Posible factura duplicada</b> en ${listaMeses(A.duplicados)}: dos radicaciones del mismo régimen con valores casi iguales. Verificar en el SIE.`);
   if (A.superaContrato) items.push(`<b class="desv-neg">⛔ En ${st.anio} ya radicó ${fmtCOP(A.radAnio)}, más que el valor total del contrato (${fmtCOP(A.valor)}).</b>`);
   if (A.pendientes.length) items.push(`Periodos <b>sin radicar</b> (no es desviación, es saldo pendiente): ${listaMeses(A.pendientes)} → ${fmtCOP(A.pendientes.length * A.tope)}.`);
@@ -1417,7 +1485,7 @@ function explicacion(A) {
   if (A.enPlazo.length) items.push(`<b>En plazo</b> de radicación (no se cuentan): ${listaMeses(A.enPlazo)}.`);
   const malas = A.filas.flatMap((f) => f.regs.map((r) => [f, r, validarFactura(r, f.m, A)])).filter(([, , v]) => v[0] !== 'ok');
   if (malas.length) items.push(`<b class="desv-neg">⚠ Validación factura vs RIPS</b>: ${malas.map(([f, r, v]) => `${MESES_L[f.m - 1]} (${esc(r.factura || r.recepcion)}): ${esc(v[2])}`).join(' · ')}.`);
-  else if (A.filas.some((f) => f.regs.length)) items.push('✓ <b>Facturas y RIPS cuadran</b>: cada factura trae las atenciones del mes anterior a su cápita.');
+  else if (A.filas.some((f) => f.regs.length)) items.push('✓ <b>Facturas y RIPS cuadran</b>: cada factura trae las atenciones ' + (pgp ? 'de su mismo mes.' : 'del mes anterior a su cápita.'));
   const ini = A.filas.filter((f) => f.k === 'ini');
   if (ini.length) items.push(`${listaMeses(ini)}: <b>Cápita inicial</b> — primera factura del contrato, su RIPS va en cero por el modelo vencido.`);
   const est = A.filas.filter((f) => f.k === 'est');
@@ -1425,20 +1493,21 @@ function explicacion(A) {
   return `<div class="dt-expl">${intro}<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
-// validación factura (SIE, "afuera") vs RIPS ("adentro") de una radicación en su mes de cápita
+// validación factura (SIE, "afuera") vs RIPS ("adentro") de una radicación en su mes de factura
 const fechaCorta = (f) => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '';
 function validarFactura(r, m, A) {
-  const enCero = !r.n_servicios && !r.fecha_min;
+  const enCero = !r.n_servicios && !r.fecha_min, pgp = !desfase(A.c.contrato);
+  if (enCero && pgp) return ['err', '⚠', 'RIPS en cero: en PGP cada factura trae las atenciones de su mes'];
   const primerMes = A.c.inicio && +A.c.inicio.slice(5, 7) === m && +A.c.inicio.slice(0, 4) === st.anio;
   if (enCero) return primerMes ? ['ok', '✓', 'Cápita inicial (RIPS en cero, primera factura)']
     : ['err', '⚠', 'RIPS en cero y no es la cápita inicial del contrato'];
   if ((r.meses_rips || 0) > 1) return ['err', '⚠', 'El RIPS trae atenciones de varios meses'];
-  const esperado = m === 1 ? 12 : m - 1;
+  const esperado = (m - desfase(A.c.contrato) + 11) % 12 + 1;   // mes de las atenciones que trae la factura de m
   const mMin = +String(r.fecha_min).slice(5, 7), mMax = +String(r.fecha_max || r.fecha_min).slice(5, 7);
   const dentro = mMin <= mMax ? esperado >= mMin && esperado <= mMax : esperado >= mMin || esperado <= mMax;
-  if (!dentro) return ['err', '⚠', `Atenciones de ${MESES_L[mMin - 1]}${mMax !== mMin ? ' a ' + MESES_L[mMax - 1] : ''}: no incluyen el mes anterior a la cápita (${MESES_L[esperado - 1]})`];
+  if (!dentro) return ['err', '⚠', `Atenciones de ${MESES_L[mMin - 1]}${mMax !== mMin ? ' a ' + MESES_L[mMax - 1] : ''}: no incluyen ${pgp ? 'el mes de la factura' : 'el mes anterior a la cápita'} (${MESES_L[esperado - 1]})`];
   if (mMin !== mMax) return ['ok', '✓', `Atenciones de ${MESES_L[esperado - 1]} ✓ (incluye algunas desde ${fechaCorta(r.fecha_min)})`];
-  return ['ok', '✓', `Atenciones de ${MESES_L[esperado - 1]} (mes anterior) ✓`];
+  return ['ok', '✓', `Atenciones de ${MESES_L[esperado - 1]} (${pgp ? 'mismo mes' : 'mes anterior'}) ✓`];
 }
 
 function tablaMeses(A) {
@@ -1451,7 +1520,7 @@ function tablaMeses(A) {
         const [vc, vi, vt] = validarFactura(r, f.m, A);
         return `<div class="fv"><span class="st ${vc}" title="${esc(vt)}"><i>${vi}</i></span>
           <span><b>${esc(r.factura || '—')}</b> <span class="muted">${esc(r.regimen)} · ${fmtCOP(r.valor)} · rad. ${esc(String(r.fecha_recepcion || '').slice(0, 10))}</span><br>
-          <span class="muted">RIPS: ${r.fecha_min ? `${fechaCorta(r.fecha_min)}–${fechaCorta(r.fecha_max)} · ${fmtN(r.n_usuarios)} usuarios · ${fmtN(r.n_servicios)} servicios` : '<b>Cápita inicial</b> (RIPS en cero)'}</span>
+          <span class="muted">RIPS: ${r.fecha_min ? `${fechaCorta(r.fecha_min)}–${fechaCorta(r.fecha_max)} · ${fmtN(r.n_usuarios)} usuarios · ${fmtN(r.n_servicios)} servicios` : desfase(A.c.contrato) ? '<b>Cápita inicial</b> (RIPS en cero)' : '<b>RIPS en cero</b>'}</span>
           ${vc !== 'ok' ? `<br><b class="desv-neg">${esc(vt)}</b>` : ''}</span></div>`;
       }).join('') || '—'}</td>
       <td class="num muted">${f.plazo ? '—' : fmtCOP(A.tope)}</td><td class="num">${f.rs ? fmtCOP(f.rs) : '—'}</td><td class="num">${f.rc ? fmtCOP(f.rc) : '—'}</td>
@@ -1510,7 +1579,7 @@ function abrirDetalle(tipo, clave) {
   mostrarModal(`<div class="dt-cab">${cab}
       ${puede('descargar_reportes') ? `<div class="rp-acciones"><button class="btn sm" id="dtExcel">⬇ Excel</button><button class="btn sm" id="dtPdf">🖨 Imprimir / PDF</button></div>` : ''}</div>
     ${cs.map((c) => bloqueContrato(c, mesesSel, tipo !== 'contrato')).join('')}
-    <p class="sub rp-nota">Fuente: SIE Dusakawi · Consulta Recepción (Valor AF, Estado Radicado, Capita RS/RC). Mes de cápita = mes de las atenciones del RIPS + 1 (modelo vencido; la cápita inicial va con RIPS en cero). Valor contrato: listado CONTRATOS_CAPITADOS_2026.</p>`);
+    <p class="sub rp-nota">Fuente: SIE Dusakawi · Consulta Recepción (Valor AF, Estado Radicado, Capita RS/RC). ${reglaMes(cs)}. Valor contrato: listado ${listadoValor(cs)}.</p>`);
 }
 function mostrarModal(html) {
   $('#modalCuerpo').innerHTML = html;
@@ -1527,10 +1596,14 @@ const deptoDe = (contrato) => { const m = String(contrato || '').match(/^[A-Z]+(
 const deptoMuni = (muni) => deptoDe((D.contratos.find((c) => (c.municipio || '—') === muni) || {}).contrato);
 // tipo de contrato → cómo se cuenta (igual que en el servidor): catálogo cargado (DNT…), TODOS (toda la EPS),
 // medicamentos (MD, MDC, MD-RCV: solo medicamentos), matriz 3280 (PMS, RCV) y los demás como la Evaluación Asistencial
-const MOTOR_TXT = { dx: 'catálogo de CUPS y diagnósticos', 3280: 'matriz 3280 (frecuencia de uso)', asis: 'Evaluación Asistencial', todos: 'todos los RIPS de la EPS', med: 'solo medicamentos' };
-const motorDe = (t) => (FRCAT && FRCAT[t] ? 'dx' : t === 'TODOS' ? 'todos' : ['MD', 'MDC'].includes(t.split('-')[0]) ? 'med'
+const MOTOR_TXT = { dx: 'catálogo de CUPS y diagnósticos', 3280: 'matriz 3280 (frecuencia de uso)', asis: 'Evaluación Asistencial', todos: 'todos los códigos del RIPS', med: 'solo medicamentos' };
+// PGP (servicios de especialidad) cuenta todos los códigos del RIPS, igual que TODOS
+const motorDe = (t) => (FRCAT && FRCAT[t] ? 'dx' : t === 'TODOS' || t.split('-')[0] === 'PGP' ? 'todos' : ['MD', 'MDC'].includes(t.split('-')[0]) ? 'med'
   : t === 'PMS' || t.split('-').includes('RCV') ? '3280' : 'asis');
-const contratosDeTipo = (t) => (t === 'TODOS' ? D.contratos.length : D.contratos.filter((c) => tipoDe(c.contrato) === t).length);
+// TODOS = toda la EPS o, con una modalidad elegida arriba, solo los contratos de esa modalidad
+const frContratacion = () => (frTipo === 'TODOS' ? st.mod : '');
+const nomTodos = (mod) => ({ 'Cápita': 'toda la cápita', PGP: 'todos los PGP' }[mod] || 'toda la EPS');
+const contratosDeTipo = (t) => (t === 'TODOS' ? D.contratos.filter(deModalidad).length : D.contratos.filter((c) => tipoDe(c.contrato) === t).length);
 let frFiltro = '', frModalidad = '';
 // modalidad de realización (campo modalidadGrupoServicioTecSal): se muestra la descripción, no el número
 const MODALIDADES = { '01': 'Intramural', '02': 'Extramural unidad móvil', '03': 'Extramural domiciliaria', '04': 'Extramural jornada de salud',
@@ -1538,14 +1611,18 @@ const MODALIDADES = { '01': 'Intramural', '02': 'Extramural unidad móvil', '03'
 const conModalidad = (m) => ['3280', 'asis', 'todos', 'dx'].includes(m);   // medicamentos no traen modalidad en el RIPS
 async function renderFrecuencia(lista, mesesTodos) {
   const meses = selMeses(mesesTodos).filter(aplicaAt);   // meses de atención (los del otrosí solo si su cápita cae en él)
-  const tipos = [...new Set(D.contratos.map((c) => tipoDe(c.contrato)))].sort();
-  const clave = [frTipo, st.anio, meses.join(','), st.reg, frModalidad].join('|');
+  const tipos = [...new Set(D.contratos.filter(deModalidad).map((c) => tipoDe(c.contrato)))].sort();
+  // con una modalidad elegida arriba se muestra un tipo de esa modalidad (TODOS solo si la modalidad tiene varios tipos)
+  if (tipos.length && (frTipo === 'TODOS' ? tipos.length < 2 : !tipos.includes(frTipo))) {
+    frTipo = tipos.length > 1 ? 'TODOS' : tipos[0]; frNivel = contratosDeTipo(frTipo) > 12 ? 'departamento' : 'contrato'; frSoloDx = false;
+  }
+  const clave = [frTipo, st.anio, meses.join(','), st.reg, frModalidad, frContratacion()].join('|');
   if (clave !== frClave && !frCargando) {
     frCargando = true; frClave = clave;
-    if (!FR?.calculando) $('#vistaFrecuencia').innerHTML = `<div class="card"><p class="muted">⏳ Contando CUPS en los RIPS de ${esc(frTipo === 'TODOS' ? 'toda la EPS' : frTipo)}…</p></div>`;
+    if (!FR?.calculando) $('#vistaFrecuencia').innerHTML = `<div class="card"><p class="muted">⏳ Contando CUPS en los RIPS de ${esc(frTipo === 'TODOS' ? nomTodos(st.mod) : frTipo)}…</p></div>`;
     try {
       const [{ r, j }, cat] = await Promise.all([
-        pedirJSON('/api/frecuencia?' + new URLSearchParams({ tipo: frTipo, anio: st.anio, meses: meses.join(','), regimen: st.reg || '', modalidad: conModalidad(motorDe(frTipo)) ? frModalidad : '' })),
+        pedirJSON('/api/frecuencia?' + new URLSearchParams({ tipo: frTipo, anio: st.anio, meses: meses.join(','), regimen: st.reg || '', modalidad: conModalidad(motorDe(frTipo)) ? frModalidad : '', contratacion: frContratacion() })),
         FRCAT ? Promise.resolve(FRCAT) : pedirJSON('/api/frecuencia-catalogo').then((x) => x.j)]);
       if (!r.ok) throw new Error(j.error || j.detail || r.status);
       FR = j; FRCAT = cat;
@@ -1561,12 +1638,12 @@ function pintarFrecuencia(lista, meses, tipos) {
   const admin = puede('admin_usuarios');
   const motor = FR?.motor || motorDe(frTipo), esDx = motor === 'dx';
   const et = FR?.catalogo?.etiquetas || {};
-  const nomTipo = frTipo === 'TODOS' ? 'toda la EPS' : frTipo;
+  const nomTipo = frTipo === 'TODOS' ? nomTodos(frContratacion()) : frTipo;
   const cab = `<section class="rp-cab card"><div><div class="rp-kicker">Frecuencia de uso</div>
       <h2 class="rp-titulo">${esDx ? 'CUPS y diagnósticos reportados' : motor === '3280' ? 'Actividades de la matriz 3280 reportadas' : 'CUPS reportados'} en los RIPS · ${esc(nomTipo)}</h2>
       <div class="sub">${FR?.meses_datos?.length ? periodoFrec() + ' (meses de atención con RIPS radicados)' : periodoTxt() + ' (meses de atención)'} · ${st.reg ? 'régimen ' + st.reg : 'RS + RC'} · se cuenta con: <b>${esc(MOTOR_TXT[motor] || motor)}</b>${esDx && FR?.catalogo?.actualizado ? ` · catálogo cargado ${fmtFecha(FR.catalogo.actualizado)}${FR.catalogo.por ? ' por ' + esc(FR.catalogo.por) : ''}` : ''}</div></div>
     <div class="rp-acciones">
-      <select id="frTipo" title="Tipo de contrato">${[...tipos, 'TODOS'].map((t) => `<option value="${esc(t)}" ${t === frTipo ? 'selected' : ''}>${t === 'TODOS' ? 'TODOS (toda la EPS)' : esc(t) + ' · ' + esc({ dx: 'catálogo', 3280: '3280', asis: 'asistencial', med: 'medicamentos' }[motorDe(t)])}</option>`).join('')}</select>
+      <select id="frTipo" title="Tipo de contrato">${[...tipos, ...(tipos.length > 1 ? ['TODOS'] : [])].map((t) => `<option value="${esc(t)}" ${t === frTipo ? 'selected' : ''}>${t === 'TODOS' ? `TODOS (${nomTodos(st.mod)})` : esc(t) + ' · ' + esc({ dx: 'catálogo', 3280: '3280', asis: 'asistencial', med: 'medicamentos', todos: 'todos los códigos' }[motorDe(t)])}</option>`).join('')}</select>
       ${FR && !FR.sin_catalogo && !FR.error && !FR.calculando && puede('descargar_reportes') ? '<button class="btn sm" id="frExcel">⬇ Excel</button>' : ''}
       ${admin ? '<button class="btn sm" id="frCargar">⬆ Cargar CUPS y diagnósticos</button>' : ''}
     </div></section>`;
@@ -1654,12 +1731,12 @@ function pintarFrecuencia(lista, meses, tipos) {
     3280: `frecuencia de uso, no evaluación. Cada <b>programa</b> de la matriz 3280 empieza con sus pacientes: los de <b>curso de vida</b> por la edad (a la última atención del mes) y los de <b>RCV y materna</b> por el diagnóstico (DM, HTA, embarazo, preconcepción). Debajo, cada actividad: <b>veces</b> que vino su CUPS en los RIPS de esos pacientes (cada registro cuenta, aunque se repita o el paciente esté en varios programas; sin finalidad ni valor único), cuántos <b>pacientes</b> y qué <b>%</b> del programa. Solo se muestran las actividades con registros; al final, los códigos de PyM que reportan y la matriz no trae.`,
     med: `contratos de <b>medicamentos</b> (MD, MDC, MD-RCV): solo se cuentan los medicamentos del RIPS, igual que la <b>Evaluación Cápita Asistencial</b>: cada medicamento suma la <b>cantidad</b> dispensada (unidades). Debajo de cada código: unidades, pacientes y %. Los medicamentos <b>no traen modalidad</b> en el RIPS (en el Excel van en «Sin modalidad»).`,
     asis: `igual que la <b>Evaluación Cápita Asistencial</b>: cada CUPS va a su <b>tipo de servicio</b>; consultas y procedimientos cuentan cada registro; medicamentos y otros servicios cuentan la <b>cantidad</b>. Cada tipo empieza con los <b>pacientes atendidos en ese tipo de servicio</b> (pacientes distintos con cualquier servicio del tipo: es la base del %); debajo, cada código: veces, pacientes que lo recibieron y qué % son de esa base.`,
-    todos: `<b>todos los códigos</b> reportados en los RIPS de la EPS, clasificados solo con las matrices: <b>tipo de servicio de la Evaluación Asistencial</b> (asistencias, especialidades, complementarias, PAI, TAB, urgencias, hospitalización, medicamentos), <b>áreas de la matriz 3280</b> (cursos de vida, materna, RCV, demanda inducida) y los <b>catálogos cargados</b> (DNT…), con el nombre que traen. Los CUPS que no están en ninguna van aparte, al final: <b>«CUPS SIN CLASIFICAR»</b> por archivo RIPS, con el nombre oficial de la tabla CUPS de SISPRO. Cada registro cuenta.`,
+    todos: `<b>todos los códigos</b> reportados en los RIPS ${frTipo === 'TODOS' ? 'de ' + nomTodos(frContratacion()) : 'de los contratos ' + esc(frTipo)}, clasificados solo con las matrices: <b>tipo de servicio de la Evaluación Asistencial</b> (asistencias, especialidades, complementarias, PAI, TAB, urgencias, hospitalización, medicamentos), <b>áreas de la matriz 3280</b> (cursos de vida, materna, RCV, demanda inducida) y los <b>catálogos cargados</b> (DNT…), con el nombre que traen. Los CUPS que no están en ninguna van aparte, al final: <b>«CUPS SIN CLASIFICAR»</b> por archivo RIPS, con el nombre oficial de la tabla CUPS de SISPRO. Cada registro cuenta.`,
   };
   const nAct = act.filter((a) => (ref?.actividades[kA(a)] || [])[i0]).length;
   $('#vistaFrecuencia').innerHTML = cab + `
   <div class="rv-kpis">
-    <div class="card rv-kpi"><div class="l">${buscando ? 'Contratos mostrados' : frTipo === 'TODOS' ? 'Contratos de la EPS' : 'Contratos ' + esc(frTipo)}</div><div class="v">${fmtN(buscando ? columnas.length : FR.contratos_tipo)}</div><div class="d">${fmtN(ref?.archivos || 0)} RIPS leídos</div></div>
+    <div class="card rv-kpi"><div class="l">${buscando ? 'Contratos mostrados' : frTipo === 'TODOS' ? (frContratacion() === 'Cápita' ? 'Contratos cápita' : 'Contratos de la EPS') : 'Contratos ' + esc(frTipo)}</div><div class="v">${fmtN(buscando ? columnas.length : FR.contratos_tipo)}</div><div class="d">${fmtN(ref?.archivos || 0)} RIPS leídos</div></div>
     <div class="card rv-kpi"><div class="l">Pacientes atendidos</div><div class="v">${fmtN(ref?.pacientes || 0)}</div><div class="d">distintos por contrato en el periodo</div></div>
     ${esDx ? `<div class="card rv-kpi"><div class="l">Pacientes con diagnóstico del catálogo</div><div class="v">${fmtN(ref?.pacientes_dx || 0)}</div><div class="d">${ref?.pacientes ? (ref.pacientes_dx / ref.pacientes * 100).toFixed(1) : 0}% de los atendidos</div></div>`
       : `<div class="card rv-kpi"><div class="l">${motor === '3280' ? 'Programas con pacientes' : 'Tipos de servicio'}</div><div class="v">${fmtN(gruposCat.length)}</div><div class="d">${esc(MOTOR_TXT[motor] || '')}</div></div>`}
@@ -1813,7 +1890,7 @@ async function exportarFrecuenciaExcel() {
       avisoExcel(`⏳ Modalidades ${i + 1}/${mods.length}…`);
       let j = null;
       for (let intento = 0; intento < 30; intento++) {
-        const res = await pedirJSON('/api/frecuencia?' + new URLSearchParams({ tipo: FR.tipo, anio: FR.anio, meses: (FR.meses || []).join(','), regimen: st.reg || '', modalidad: m }));
+        const res = await pedirJSON('/api/frecuencia?' + new URLSearchParams({ tipo: FR.tipo, anio: FR.anio, meses: (FR.meses || []).join(','), regimen: st.reg || '', modalidad: m, contratacion: FR.modalidad_contratacion || '' }));
         if (!res.r.ok) throw new Error(res.j.error || res.j.detail || res.r.status);
         j = res.j;
         if (!j.calculando) break;
@@ -1850,14 +1927,14 @@ async function exportarFrecuenciaExcel() {
   const anchosMod = f[0].slice(f[0].indexOf(motor === '3280' || esDx ? 'CUPS' : 'Código') + 1, f[0].length - (conPac ? 2 : 0)).map((c) => (c === 'Modalidad' ? 24 : 13));
   hojaListaFmt(wb, motor === '3280' ? 'Frecuencia actividades' : 'Frecuencia CUPS', f,
     [22, 18, 19, 30, 34, ...(colCrit ? [22] : []), ...(conBase ? [14] : []), 52, 18, ...anchosMod, ...(conPac ? [14, 10] : [])],
-    cabecera(`Frecuencia de uso ${FR.tipo === 'TODOS' ? 'toda la EPS' : FR.tipo} — ${MOTOR_TXT[motor] || motor}`, NOTA[motor],
+    cabecera(`Frecuencia de uso ${FR.tipo === 'TODOS' ? nomTodos(FR.modalidad_contratacion) : FR.tipo} — ${MOTOR_TXT[motor] || motor}`, NOTA[motor],
       `${periodoFrec()} (meses de atención con RIPS radicados)`));
   // hojas de CURSO DE VIDA y OPORTUNIDAD (todas las categorías): la edad del usuario a la fecha de cada atención
   // y los días entre la atención y la radicación de su factura en el SIE
   avisoExcel('⏳ Curso de vida…');
   let cvR = null;
   for (let intento = 0; intento < 60; intento++) {
-    const res = await pedirJSON('/api/frecuencia-cursos?' + new URLSearchParams({ tipo: FR.tipo, anio: FR.anio, meses: (FR.meses || []).join(','), regimen: st.reg || '' }));
+    const res = await pedirJSON('/api/frecuencia-cursos?' + new URLSearchParams({ tipo: FR.tipo, anio: FR.anio, meses: (FR.meses || []).join(','), regimen: st.reg || '', contratacion: FR.modalidad_contratacion || '' }));
     if (!res.r.ok) throw new Error(res.j.error || res.j.detail || res.r.status);
     cvR = res.j;
     if (!cvR.calculando) break;
@@ -1872,14 +1949,14 @@ async function exportarFrecuenciaExcel() {
       'Oportunidad promedio (días)', 'Oportunidad mínima (días)', 'Oportunidad máxima (días)']];
     for (const d of cvR.detalle) h2.push([...ub(d[0]), CV[d[1]] || d[1], d[2], (cvR.nombres || {})[d[2]] || '', d[3], d[4] ?? '', d[5] ?? '', d[6] ?? '']);
     hojaListaFmt(wb, 'Curso de vida CUPS', h2, [22, 18, 19, 30, 30, 12, 52, 10, 14, 13, 13],
-      cabecera(`Curso de vida y oportunidad por CUPS — ${FR.tipo === 'TODOS' ? 'toda la EPS' : FR.tipo}`, notaCv, per));
+      cabecera(`Curso de vida y oportunidad por CUPS — ${FR.tipo === 'TODOS' ? nomTodos(FR.modalidad_contratacion) : FR.tipo}`, notaCv, per));
   }
   if ((FR.catalogo.diagnosticos || []).length) {
     const d = [['Departamento', 'Municipio', 'Contrato', 'Prestador', 'Grupo', 'CIE-10', 'Niños con el diagnóstico', 'Atenciones']];
     for (const g of filasG) for (const x of FR.catalogo.diagnosticos) { const v = g.diagnosticos[x.codigo] || [0, 0]; d.push([...ubic(g), x.grupo, x.codigo, v[0], v[1]]); }
     hojaListaFmt(wb, 'Diagnósticos', d, [22, 18, 19, 30, 30, 10, 14, 12], cabecera(`Frecuencia de uso ${FR.tipo} — diagnósticos`, null, `${periodoFrec()} (meses de atención con RIPS radicados)`));
   }
-  await descargarExcelJS(wb, `Frecuencia_${FR.tipo === 'TODOS' ? 'EPS' : FR.tipo}_${periodoFrec().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}${todos ? '_todos_los_pacientes' : ''}${FR.modalidad ? '_' + (MODALIDADES[FR.modalidad] || FR.modalidad).replace(/\s+/g, '_') : ''}.xlsx`);
+  await descargarExcelJS(wb, `Frecuencia_${FR.tipo === 'TODOS' ? ({ 'Cápita': 'Capita', PGP: 'PGP' }[FR.modalidad_contratacion] || 'EPS') : FR.tipo}_${periodoFrec().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}${todos ? '_todos_los_pacientes' : ''}${FR.modalidad ? '_' + (MODALIDADES[FR.modalidad] || FR.modalidad).replace(/\s+/g, '_') : ''}.xlsx`);
 }
 $('#vistaFrecuencia').addEventListener('click', (e) => {
   const nv = e.target.closest('#frNivel [data-v]'); if (nv) { frNivel = nv.dataset.v; render(); return; }
@@ -1898,7 +1975,7 @@ $('#vistaFrecuencia').addEventListener('change', (e) => {
   if (e.target.id === 'frSoloDx') { frSoloDx = e.target.checked; render(); }
   if (e.target.id === 'frModalidad') { frModalidad = e.target.value; render(); }
 });
-// ---- Liquidación LMA: prefacturas de cápita del SIE (Gestión de Sistema Financiero → Ordenes de Pago → Prefactura,
+// ---- Liquidación LMA: prefacturas de cápita y PGP del SIE (Gestión de Sistema Financiero → Ordenes de Pago → Prefactura,
 // Excel del ícono de la impresora). Por contrato, mes y régimen vale SIEMPRE la última prefactura que lo trae
 // (consecutivo más alto), aunque sea un ajuste hecho meses después o una «PRUEBA». Valores tal cual del Excel del SIE.
 let LQ = null, LQanio = null, LQcargando = false, LQerror = '', lqTab = 'matriz';
@@ -2283,9 +2360,9 @@ async function exportarLiqExcel() {
   await conAviso($('#lqExcel'), async () => {
     const EX = await libExcelJS(), wb = new EX.Workbook();
     const lista = filtrados(), M = mesesLiq(lista);
-    const filtro = [st.tipo && 'tipo ' + st.tipo, st.muni && 'municipio ' + st.muni, st.texto && '«' + st.texto + '»'].filter(Boolean).join(' · ');
+    const filtro = [st.mod && 'modalidad ' + st.mod, st.tipo && 'tipo ' + st.tipo, st.muni && 'municipio ' + st.muni, st.texto && '«' + st.texto + '»'].filter(Boolean).join(' · ');
     for (const rg of ['RS', 'RC']) hojaLiq(wb, REG_NOM[rg], rg, lista, M, encLiq(`Liquidación LMA — ${REG_NOM[rg]} ${st.anio}`, rg, M, filtro ? `Filtrados: ${filtro}` : `Todos (${D.contratos.length})`));
-    await descargarExcelJS(wb, `Liquidacion_LMA_${st.anio}_${etqMeses(M)}${st.tipo ? '_' + st.tipo : ''}.xlsx`);
+    await descargarExcelJS(wb, `Liquidacion_LMA_${st.anio}_${etqMeses(M)}${sufMod()}${st.tipo ? '_' + st.tipo : ''}.xlsx`);
   });
 }
 
@@ -2426,6 +2503,7 @@ function aplicarRango() {
 $('#fDesde').onchange = aplicarRango;
 $('#fHasta').onchange = aplicarRango;
 $('#fAnio').onchange = (e) => { st.anio = +e.target.value; st.meses = []; render(); };
+$('#fMod').onchange = (e) => { st.mod = e.target.value; llenarTipos(); render(); };
 $('#fTipo').onchange = (e) => { st.tipo = e.target.value; render(); };
 $('#fReg').onchange = (e) => { st.reg = e.target.value; render(); };
 $('#fMuni').onchange = (e) => { st.muni = e.target.value; render(); };
@@ -2503,7 +2581,7 @@ $('#btnCsv').onclick = () => {
   const csv = filasCsv.map((f) => f.map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `radicacion_${st.tab}_${st.anio}-${st.meses.length ? [...st.meses].sort((a, b) => a - b).map((m) => String(m).padStart(2, '0')).join('_') : 'todos'}.csv`; a.click();
+  a.download = `radicacion${sufMod()}_${st.tab}_${st.anio}-${st.meses.length ? [...st.meses].sort((a, b) => a - b).map((m) => String(m).padStart(2, '0')).join('_') : 'todos'}.csv`; a.click();
 };
 
 // ---- consultas al SIE (servidor)
@@ -2769,12 +2847,13 @@ function hoja(X, filas, anchos) {
 }
 const r0 = (v) => Math.round(v || 0);
 function filasMensuales(As) {
-  const f = [['Contrato', 'Prestador', 'NIT', 'Municipio', 'Mes de cápita', 'Estado', 'Tope mensual', 'Radicado RS', 'Radicado RC', 'Total radicado', '% del tope', 'Desviación', 'Saldo vencido', 'Alerta', 'Facturas (SIE) vs RIPS', 'Validación']];
+  const mesCol = { 'Cápita': 'Mes de cápita', PGP: 'Mes de la factura PGP' }[modalidadDeLista(As.map((A) => A.c))] || 'Mes de la factura (cápita / PGP)';
+  const f = [['Contrato', 'Prestador', 'NIT', 'Municipio', mesCol, 'Estado', 'Tope mensual', 'Radicado RS', 'Radicado RC', 'Total radicado', '% del tope', 'Desviación', 'Saldo vencido', 'Alerta', 'Facturas (SIE) vs RIPS', 'Validación']];
   for (const A of As) for (const x of A.filas) {
     f.push([A.c.contrato, A.c.prestador, A.c.nit, A.c.municipio, MESES_L[x.m - 1], ESTADO_MES[x.k][2], x.plazo ? '' : r0(A.tope), r0(x.rs), r0(x.rc), r0(x.rad),
       x.rad ? +x.pct.toFixed(2) : '', r0(x.exceso), r0(x.saldo),
       [x.dup && 'Posible duplicado', x.atipico && 'Atípico', x.exceso > 0 && `Fuera de ±${repMargen}%`, x.dentro && 'Dentro del margen'].filter(Boolean).join(' · '),
-      x.regs.map((r) => `${r.factura || '—'} (rec ${r.recepcion}, ${r.regimen}) $${r0(r.valor)} · RIPS ${r.fecha_min ? r.fecha_min + ' a ' + r.fecha_max + ', ' + (r.n_usuarios || 0) + ' usuarios, ' + (r.n_servicios || 0) + ' servicios' : 'Cápita inicial (RIPS en cero)'}`).join(' | '),
+      x.regs.map((r) => `${r.factura || '—'} (rec ${r.recepcion}, ${r.regimen}) $${r0(r.valor)} · RIPS ${r.fecha_min ? r.fecha_min + ' a ' + r.fecha_max + ', ' + (r.n_usuarios || 0) + ' usuarios, ' + (r.n_servicios || 0) + ' servicios' : desfase(A.c.contrato) ? 'Cápita inicial (RIPS en cero)' : 'RIPS en cero'}`).join(' | '),
       x.regs.map((r) => validarFactura(r, x.m, A)[2]).join(' | ')]);
   }
   return f;
@@ -2784,7 +2863,7 @@ function cabecera(titulo, nota, periodo) {
   return [[titulo], ['Periodo', periodo || periodoTxt()], ['Régimen', st.reg || 'RS + RC'], ['Margen aceptable', `±${repMargen}%`],
     ['Plazo de radicación', `${repPlazo} mes(es)`], ['Corte de datos', new Date(D.generado).toLocaleString('es-CO')],
     ['Generado por', `${YO?.nombre || ''} (${YO?.usuario || ''}) · ${new Date().toLocaleString('es-CO')}`],
-    nota ? ['Cómo leer', nota] : ['Fuente', 'SIE Dusakawi · Consulta Recepción (Valor AF, Radicado, Capita RS/RC) · Valor contrato: CONTRATOS_CAPITADOS_2026'], []];
+    nota ? ['Cómo leer', nota] : ['Fuente', `SIE Dusakawi · Consulta Recepción (Valor AF, Radicado, Capita RS/RC) · ${reglaMes()} · Valor contrato: ${listadoValor()}`], []];
 }
 function descargarLibro(X, wb, nombre) { X.writeFile(wb, nombre, { compression: true }); }
 
@@ -2792,11 +2871,19 @@ async function exportarReporteExcel() {
   try {
     const X = await libXlsx(), R = REP_ACTUAL; if (!R) return;
     const wb = X.utils.book_new(), T = R.T;
-    X.utils.book_append_sheet(wb, hoja(X, [...cabecera('Reporte de radicación cápita — resumen'),
+    X.utils.book_append_sheet(wb, hoja(X, [...cabecera(`Reporte de radicación ${modalidadTxt()} — resumen`),
       ['Indicador', 'Valor'], ['Contratos vigentes', R.As.length], ['Contratos con radicación', R.B.conRad], ['Contratos sin ninguna radicación', R.B.sinRad], ['Valor de los meses ya radicados', r0(R.B.valRad)], ['Radicado', r0(R.B.rad)], ['Radicado de más fuera del margen', r0(R.T.exc)], ['Pendiente por radicar (meses vencidos)', r0(R.B.pend)], ['En plazo', r0(R.B.plazo)], ['Meses por venir', r0(R.B.futuro)], ['Valor contratado del año', r0(R.B.valor)], ['Valor de los contratos', r0(T.valor)], ['Radicado total de los contratos', r0(T.radC)], ['Saldo de los contratos', r0(T.saldoC)], ['Meses sin factura valorados al tope', r0(T.falta)], ['Alcanza (+) / falta (−)', r0(T.saldoC - T.falta)], ['Esperado exigible', r0(T.esp)], ['Radicado', r0(T.rad)],
       ['% ejecución', T.esp ? +(T.rad / T.esp * 100).toFixed(2) : 0], [`Desviación (fuera de ±${repMargen}%)`, r0(T.exc)], ['  Desviación RS subsidiado (proporcional)', r0(T.excRS)], ['  Desviación RC contributivo (proporcional)', r0(T.excRC)], ['Radicado RS subsidiado', r0(T.radRS)], ['Radicado RC contributivo', r0(T.radRC)],
       ['Meses fuera del margen', T.nSobre], ['Contratos con desviación', T.nContSobre], ['Facturas fuera del margen RS', T.facRS], ['Contratos con desviación RS', T.contRS], ['Facturas fuera del margen RC', T.facRC], ['Contratos con desviación RC', T.contRC], ['Meses atípicos', T.nAtip], ['Posibles duplicados', T.nDup],
       ['Saldo vencido por radicar', r0(T.saldo)], ['Periodos vencidos sin radicar', T.pend], ['Meses en plazo (no contados)', T.nPlazo]], [38, 70]), 'Resumen');
+    // las cifras del resumen separadas por modalidad de contratación (solo si la lista trae cápita y PGP)
+    if (R.porMod.length > 1) X.utils.book_append_sheet(wb, hoja(X, [...cabecera(`Reporte de radicación ${modalidadTxt()} — por modalidad`),
+      ['Modalidad', 'Contratos', 'Valor contratado del periodo', 'Radicado', '% de lo que ya se podía cobrar', 'Sin radicar (vencido)', 'Meses vencidos sin radicar',
+       `Radicado de más (fuera de ±${repMargen}%)`, 'Valor de los contratos', 'Radicado total de los contratos', 'Saldo de los contratos'],
+      ...R.porMod.map((x) => { const cob = x.B.valRad + x.B.pend;
+        return [x.mod === 'PGP' ? 'PGP (Pago Global Prospectivo)' : 'Cápita', x.n, r0(x.B.valor), r0(x.B.rad), cob ? +(x.B.rad / cob * 100).toFixed(2) : 0,
+          r0(x.B.pend), x.B.nPend, r0(x.exc), r0(x.valor), r0(x.radC), r0(x.saldoC)]; })],
+      [30, 10, 20, 18, 14, 18, 12, 18, 20, 20, 18]), 'Por modalidad');
     const grupo = (porContrato) => {
       const tmp = repAgrupar; repAgrupar = porContrato ? 'contrato' : 'prestador';
       const G = datosReporte(filtrados(), mesesActivos()).grupos; repAgrupar = tmp;
@@ -2815,7 +2902,7 @@ async function exportarReporteExcel() {
         d.pct_usuarios, d.pct_servicios, d.dif_valor_pct, r0(d.valor_en_riesgo), d.lectura])], [10, 22, 36, 8, 10, 14, 12, 16, 14, 12, 16, 12, 12, 12, 16, 70]), 'Facturas duplicadas');
     X.utils.book_append_sheet(wb, hoja(X, [['Prestador', 'NIT', 'Periodos vencidos sin radicar', 'Saldo vencido', 'Meses'],
       ...R.porPrest.map((g) => [g.nombre, g.nit, g.pend, r0(g.saldo), mesesTxt(g.mesesPend)])], [42, 14, 14, 18, 40]), 'Sin radicar');
-    descargarLibro(X, wb, `Reporte_radicacion_${periodoTxt().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}.xlsx`);
+    descargarLibro(X, wb, `Reporte_radicacion${sufMod()}_${periodoTxt().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}.xlsx`);
   } catch (e) { alert(e.message); }
 }
 async function exportarDetalleExcel() {
@@ -2854,10 +2941,10 @@ async function exportarRelacionContratos() {
     rel.push([], ['', 'TOTAL', `${As.length} contratos`, '', '', '', '', r0(tot('valor')), '', '', '', r0(tot('esperado')), '', '', r0(tot('radicado')),
       tot('esperado') ? +(tot('radicado') / tot('esperado') * 100).toFixed(2) : 0, r0(tot('exceso'))]);
     const wb = X.utils.book_new();
-    X.utils.book_append_sheet(wb, hoja(X, [...cabecera('Relación de contratos — desviación (radicado por encima del tope mensual)'), ...rel],
+    X.utils.book_append_sheet(wb, hoja(X, [...cabecera(`Relación de contratos ${modalidadTxt()} — desviación (radicado por encima del tope mensual)`), ...rel],
       [5, 22, 40, 12, 18, 24, 8, 17, 16, 16, 8, 17, 16, 16, 17, 10, 16, 10, 30, 30, 16, 24, 18, 40]), 'Relación de contratos');
     X.utils.book_append_sheet(wb, hoja(X, filasMensuales(As), [22, 40, 12, 18, 12, 24, 16, 16, 16, 16, 10, 16, 16, 30, 70, 50]), 'Mes a mes');
-    descargarLibro(X, wb, `Relacion_contratos_desviacion_${periodoTxt().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}.xlsx`);
+    descargarLibro(X, wb, `Relacion_contratos_desviacion${sufMod()}_${periodoTxt().replace(/\s+/g, '_')}${st.reg ? '_' + st.reg : ''}.xlsx`);
   } catch (e) { alert(e.message); }
 }
 
@@ -2916,7 +3003,7 @@ async function cargarMonitor() {
   };
   const totalApp = al.soportes_rips + al.excel + al.historial_db + al.logs;
   $('#vistaServidor').innerHTML = `
-  <section class="rp-cab card"><div><div class="rp-kicker">Monitoreo del servidor</div><h2 class="rp-titulo">VPS · radicación cápita</h2>
+  <section class="rp-cab card"><div><div class="rp-kicker">Monitoreo del servidor</div><h2 class="rp-titulo">VPS · radicación cápita y PGP</h2>
     <div class="sub">Actualizado ${new Date(M.hora).toLocaleTimeString('es-CO')} (hora del servidor) · se refresca cada 15 s · encendido hace ${durS(sis.uptime_seg)}</div></div>
     <div class="rp-acciones"><button class="btn sm" id="monRefrescar">↻ Actualizar</button></div></section>
   <div class="rv-kpis">

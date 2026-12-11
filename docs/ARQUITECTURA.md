@@ -33,8 +33,18 @@ Los campos se ubican por el texto de su etiqueta, no por los ids `j_idt…` de P
 ## Reglas de negocio
 - **Mes de atención** = mes con más fechas en `ARCHIVO-CONSULTAS` del RIPS (si no hay
   consultas, las demás secciones de servicios; nunca USUARIOS ni FACTURAS).
-- **Modelo vencido**: mes de cápita = mes de atención + 1. La cápita del primer mes de vigencia
-  va con el RIPS en cero (`INICIAL · Cápita inicial`).
+- **Modalidad de contratación** (`bot/modalidad.py`; en la pantalla `modalidadDe`): número `PGP-…` = **PGP**
+  (Pago Global Prospectivo); los demás, **cápita**. En el SIE las dos salen con «Capita RS/RC»; su columna «Tipo
+  Contrato» dice «PGP» o «Capitado».
+- **Periodo guardado** = mes de la **factura** que trae esas atenciones = mes de atención + desfase:
+  - **Cápita, modelo vencido** (desfase 1): la factura de abril trae las atenciones de marzo. La del primer mes de
+    vigencia va con el RIPS en cero (`INICIAL · Cápita inicial`).
+  - **PGP** (desfase 0): la factura de cada mes trae las atenciones de ese mismo mes y no hay factura en cero (un
+    soporte PGP sin atenciones queda `ESTIMADO`, a revisar). Visto en el SIE el 11-dic-2026 en los 8 contratos PGP
+    con radicaciones.
+  - Toda conversión entre los dos meses usa ese desfase: `modalidad.mes_factura` (bot, frecuencia y `/rips`
+    por atención) y `desfase` / `mesPlazo` en la pantalla. Para los plazos, la factura PGP de m cuenta como la cápita
+    de m+1: las dos traen las atenciones de m y se radican desde m+1.
 - **Tope mensual** = VALOR CONTRATO ÷ meses de vigencia (RS + RC juntos).
 - **Desviación** = solo lo radicado por encima del tope + margen aceptable (±10 % por defecto,
   por variación UPC × usuarios). Lo no radicado es saldo, no desviación. > 50 % = atípico.
@@ -46,8 +56,8 @@ Los campos se ubican por el texto de su etiqueta, no por los ids `j_idt…` de P
 ## Descarga de RIPS (`GET /rips` del worker)
 | Parámetros | Entrega |
 |---|---|
-| `contrato, anio, mes, regimen, formato, por=capita` | Soportes de la cápita de ese mes |
-| `… por=atencion` | Soportes con atenciones de ese mes (excluye los RIPS en cero) |
+| `contrato, anio, mes, regimen, formato, por=capita` | Soportes de la factura de ese mes (cápita o PGP) |
+| `… por=atencion` | Soportes con atenciones de ese mes: cápita, factura del mes siguiente; PGP, del mismo mes (excluye los RIPS en cero) |
 | `contrato, anio, regimen, formato, meses=7,8,9` | **Unificado**: un solo plano con todas las secciones de esos meses |
 
 TXT = plano del SIE sin líneas corridas (`alinear_plano`: la coma de un nombre o de una autorización pasa a
