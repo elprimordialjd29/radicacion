@@ -1547,7 +1547,7 @@ function bloqueContrato(c, mesesSel, conTitulo) {
     <div class="dt-datos">
       <div><small>Vigencia</small><b>${esc(c.inicio)} → ${esc(c.fin)}</b><small>${A.mv} meses · ${esc(c.estado_contrato || '')}</small></div>
       <div><small>Valor contrato</small><b>${fmtCOP(A.valor)}</b>${A.extra ? `<small>+ otrosí ${A.extra} mes(es) hasta ${esc(c.fin_otrosi)} al tope mensual: ${fmtCOP(A.valorOtrosi)}</small>` : ''}</div>
-      <div><small>Saldo del contrato</small><b class="${A.saldoC < 0 ? 'desv-neg' : ''}">${signoS(A.saldoC)}</b><small>radicado ${fmtCOP(A.radC)} (${A.valor ? (A.radC / A.valor * 100).toFixed(1) : 0}%) · ${A.mv - A.mesesConRad} mes(es) sin factura valen ${fmtCOP(A.falta)} → ${alcanceTxt(A.saldoC, A.falta)}</small></div>
+      <div><small>Saldo del contrato</small><b class="${A.saldoC < 0 ? 'desv-neg' : ''}">${signoS(A.saldoC)}</b><small>radicado ${fmtCOP(A.radC)} (${A.valor ? (A.radC / A.valor * 100).toFixed(1) : 0}%) · ${Math.max(0, A.mv + A.extra - A.mesesConRad)} mes(es) sin factura${A.extra ? ' (con el otrosí)' : ''} valen ${fmtCOP(A.falta)} → ${alcanceTxt(A.saldoC, A.falta)}</small></div>
       <div><small>Tope mensual</small><b>${fmtCOP(A.tope)}</b><small>hasta ${fmtCOP(A.tope * (1 + repMargen / 100))} con ±${repMargen}%</small></div>
       <div><small>Esperado exigible</small><b>${fmtCOP(A.esperado)}</b><small>${A.exigibles.length} mes(es)</small></div>
       <div><small>Radicado</small><b>${fmtCOP(A.radicado)}</b><small>${A.esperado ? (A.radicado / A.esperado * 100).toFixed(1) : 0}% del esperado</small></div>

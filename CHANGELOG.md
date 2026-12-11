@@ -9,6 +9,8 @@
     cápita, solo enero (su febrero llega con la cápita de marzo).
   - Reporte: esos dos meses van al mismo tope mensual de cada contrato, contado desde su propio inicio.
   - Con Modalidad = PGP, las atenciones de diciembre salían «Sin RIPS» en vez de «en plazo». Corregido.
+  - Detalle del contrato: «N mes(es) sin factura» cuenta también los meses del otrosí. El valor ya los sumaba y el
+    número no (cápita y PGP).
   - El ingreso dice «Radicación Cápita y PGP».
   - Pruebas: `test_pgp.py` (6), `test_liquidacion_datos.py` (13) y `test_otrosi.py` (2, con el venv del servidor).
 
