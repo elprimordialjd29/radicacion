@@ -28,6 +28,22 @@ def test_periodo_mes_de_la_descripcion():
     assert LD.periodo("PRUEBA CAPITA CONTRIBUTIVO JUNIO 2026 SIN PMS", "2026/06/01", "2026/11/30")[:3] == (2026, 6, "RC")
 
 
+
+def test_anio_mal_digitado_en_la_descripcion():
+    # caso real (SIE, dic-2026): las primeras partes de enero y febrero 2026 del PGP dicen «2025» en la descripción,
+    # con fechas de 2026 y solo contratos 2026 (la «TERCERA PARTE» del mismo mes sí dice 2026). Si el MES de la
+    # descripción es el de las fechas, el año que manda es el de las fechas
+    a, m, r, aviso = LD.periodo("LIQUIDACION PGP ENERO 2025 SUBSIDIADO", "2026/01/01", "2026/01/31")
+    assert (a, m, r) == (2026, 1, "RS") and "2025" in aviso
+    assert LD.periodo("LIQUIDACION PGP FEBRERO 2025 CONTRIBUTIVO SEGUNDA PARTE", "2026/02/01", "2026/02/28")[:3] == (2026, 2, "RC")
+    # si el mes tampoco coincide, sigue mandando la descripción (enero 2027 hecha con fechas de diciembre)
+    assert LD.periodo("LIQUIDACION SUBSIDIADO ENERO 2027", "2026/12/01", "2026/12/31")[:3] == (2027, 1, "RS")
+    # en la pestaña queda en enero 2026 del contrato
+    con = _bd()
+    _pref(con, 1402, "LIQUIDACION PGP ENERO 2025 SUBSIDIADO", "2026/01/01", {"PGP-20001-2026-04-UR": (89851326, 0)})
+    j = LD.armar(con, [{"contrato": "PGP-20001-2026-04-UR", "fin": "2026-12-31"}], 2026)
+    assert j["liq"]["PGP-20001-2026-04-UR"]["RS"]["1"]["p"] == 1402
+
 def test_regimen_con_errores_de_digitacion():
     # casos reales del SIE
     assert LD.periodo("LIQUIDACION CAPITA SEGUNDA PARTE MARZO 2026 CONTRIBBUTIVO PMS", "2026/03/01", "")[2] == "RC"

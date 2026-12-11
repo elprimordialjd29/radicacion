@@ -96,6 +96,11 @@ def periodo(descripcion, fecha_ini="", fecha_fin=""):
 
     anios = re.findall(r"(?<!\d)(20\d{2})(?!\d)", d)
     anio = int(anios[0]) if anios else a_fi
+    # año mal digitado: si el mes de la descripción es el de las fechas y solo el año difiere, mandan las fechas
+    # (caso real: «LIQUIDACION PGP ENERO 2025 …» con fechas de enero 2026 y solo contratos 2026)
+    if anios and a_fi and anio != a_fi and mes == m_fi:
+        avisos.append(f"la descripción dice {anio} pero las fechas son de {a_fi}; se tomó {a_fi}")
+        anio = a_fi
 
     # tolera errores de digitación del SIE: «CONTRIBBUTIVO», «CONTRIBUTIBO», «SUBSIDADO»…
     rs = bool(re.search(r"SUBSI|\bRS\b", d))

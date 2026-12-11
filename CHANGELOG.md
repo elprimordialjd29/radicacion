@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.2 — 2026-12-11
+- **Liquidación LMA: año mal digitado en la descripción.** En el SIE, las primeras partes de la liquidación PGP de
+  enero y febrero de 2026 dicen «ENERO 2025» y «FEBRERO 2025», pero sus fechas son de 2026 y solo traen contratos
+  2026 (la tercera parte del mismo mes sí dice 2026). La app las ponía en 2025 y a 6 contratos PGP les faltaban
+  enero y febrero. Ahora, si el mes de la descripción es el de las fechas y solo el año difiere, manda el año de
+  las fechas, y la prefactura sale en «Revisar» con el aviso. Si el mes no coincide, sigue mandando la descripción.
+  - Prueba: `test_liquidacion_datos.py` (14).
+
 ## 0.21.1 — 2026-12-11
 - **Otrosí también para los PGP** (decisión del usuario): igual que la cápita, se radican hasta febrero de 2027,
   también los que empezaron después de enero. Antes no les llegaba porque su número termina en una sigla
