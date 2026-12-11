@@ -93,6 +93,16 @@ def test_todos_por_modalidad():
     assert sel("TODOS", "otra cosa") == [c["contrato"] for c in CAT]   # valor desconocido = sin filtro
 
 
+def test_vigencia_del_contrato_por_su_numero():
+    # el otrosí (bot/otrosi.json) se busca por la vigencia del número; los PGP terminan en una sigla («-SM», «-MD»…)
+    assert MOD.vigencia("PMS-44001-2026-30") == 2026
+    assert MOD.vigencia("MD-RCV-20001-2026-58") == 2026
+    assert MOD.vigencia("PGP-44001-2026-05-SM") == 2026
+    assert MOD.vigencia(" pgp-44078-2026-11-md ") == 2026
+    assert MOD.vigencia("PMS-44001-2027-3") == 2027
+    assert MOD.vigencia("") is None and MOD.vigencia(None) is None and MOD.vigencia("PMS-44001") is None
+
+
 if __name__ == "__main__":
     pruebas = [v for k, v in dict(globals()).items() if k.startswith("test_")]
     fallas = 0

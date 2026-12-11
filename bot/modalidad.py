@@ -17,6 +17,13 @@ def tipo_contrato(contrato):
     return m.group(0) if m else ""
 
 
+def vigencia(contrato):
+    """Año de la vigencia según el número: «PMS-44001-2026-30» → 2026, «PGP-44001-2026-05-SM» → 2026 (los PGP
+    terminan en una sigla). None si el número no la trae. Con ella se busca el otrosí (bot/otrosi.json)."""
+    m = re.search(r"-(\d{4})-\d+(?:-[A-Z]+)?$", str(contrato or "").strip().upper())
+    return int(m.group(1)) if m else None
+
+
 def modalidad_de(contrato):
     return "PGP" if tipo_contrato(contrato).split("-")[0] == "PGP" else "Cápita"
 

@@ -25,6 +25,26 @@ def test_otrosi_hasta_febrero_2027():
     assert S.vigente_en(meta["PMS-44001-2026-30"], 2026, [12])
 
 
+def test_otrosi_tambien_pgp_y_los_que_empezaron_despues():
+    # decisión del usuario (11-dic-2026): los PGP tienen el mismo otrosí, y vale para todos los contratos de la
+    # vigencia que terminan en diciembre, aunque hayan empezado después (cápita en mayo o agosto; PGP en enero,
+    # febrero o agosto)
+    meta = {"PGP-44001-2026-05-SM": {"inicio": "2026-01-01", "fin": "2026-12-31"},
+            "PGP-20001-2026-07-OD": {"inicio": "2026-02-01", "fin": "2026-12-31"},
+            "PGP-44078-2026-11-MD": {"inicio": "2026-08-01", "fin": "2026-12-31"},
+            "ASE-44001-2026-60": {"inicio": "2026-08-01", "fin": "2026-12-31"}}
+    S.aplicar_otrosi(meta)
+    for c, m in meta.items():
+        assert m.get("fin_otrosi") == "2027-02-28", c
+        assert m["fin"] == "2026-12-31", c
+    assert S.vigente_en(meta["PGP-44078-2026-11-MD"], 2027, [2])
+    assert not S.vigente_en(meta["PGP-44078-2026-11-MD"], 2027, [3])
+    assert not S.vigente_en(meta["PGP-44078-2026-11-MD"], 2026, [7])      # empezó en agosto
+
+
 if __name__ == "__main__":
-    test_otrosi_hasta_febrero_2027()
-    print("ok test_otrosi_hasta_febrero_2027\n1 prueba bien")
+    pruebas = [v for k, v in dict(globals()).items() if k.startswith("test_")]
+    for p in pruebas:
+        p()
+        print("ok", p.__name__)
+    print(f"{len(pruebas)} pruebas bien")

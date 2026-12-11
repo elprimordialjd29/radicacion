@@ -138,11 +138,14 @@ cd bot
 
 ## Otrosí (contratos 2026 hasta febrero de 2027)
 Los contratos 2026 terminan el 31-dic-2026, pero por otrosí se radican hasta **febrero de 2027** (última fecha
-de radicación). En el año 2026 del tablero, después de diciembre salen **«Enero (otro sí)»** y **«Febrero (otro
-sí)»**; la consulta automática los sigue consultando y en «Consultar en el SIE» se pueden marcar. En el Tablero
-(meses de atención) las atenciones de diciembre llegan con la radicación de enero y «Enero (otro sí)» con la de
-febrero. En el Reporte esos meses van al mismo tope mensual del contrato. Se cambia en `bot/otrosi.json`
-(p. ej. `{"2026": "2027-03"}` si el otrosí se alarga a marzo) y se despliega.
+de radicación). Vale para **cápita y PGP** y para todos los que terminan en diciembre, **sin importar el mes en que
+empezaron** (marzo, mayo, agosto…; los PGP en enero, febrero o agosto). En el año 2026 del tablero, después de
+diciembre salen **«Enero (otro sí)»** y **«Febrero (otro sí)»**; la consulta automática los sigue consultando y en
+«Consultar en el SIE» se pueden marcar. En el Tablero (meses de atención), en la cápita las atenciones de diciembre
+llegan con la radicación de enero y «Enero (otro sí)» con la de febrero; en el PGP cada factura trae su mismo mes,
+así que «Enero (otro sí)» y «Febrero (otro sí)» llegan con sus facturas de enero y febrero. En el Reporte esos meses
+van al mismo tope mensual del contrato (valor ÷ meses de su vigencia, contados desde su inicio). Se cambia en
+`bot/otrosi.json` (p. ej. `{"2026": "2027-03"}` si el otrosí se alarga a marzo) y se despliega.
 
 ## Modalidad PGP
 Los contratos **PGP** (Pago Global Prospectivo, número `PGP-…`) se manejan junto a los de cápita. En el SIE salen
@@ -161,7 +164,8 @@ con el mismo filtro «Capita RS/RC» y la consulta automática los trae con los 
 - **Frecuencia de uso**: PGP cuenta todos los códigos de sus RIPS, como TODOS.
 - **Liquidación LMA**: el SIE también liquida los PGP («LIQUIDACION PGP <MES> 2026 …»), sin afiliados y por
   anticipado. Vale la misma regla: siempre la última prefactura por contrato, mes y régimen.
-- **Otrosí**: por ahora no se aplica a los contratos PGP.
+- **Otrosí**: el mismo de la cápita, hasta febrero de 2027 (ver [Otrosí](#otrosí-contratos-2026-hasta-febrero-de-2027)):
+  las facturas PGP de enero y febrero de 2027, con sus atenciones de esos meses, van con el contrato 2026.
 - Valor del contrato: listado `CONTRATOS_PGP_2026`. Para agregar contratos ver `docs/SERVIDOR.md`.
 
 ## Cómo se decide el periodo (mes de cápita) — modelo VENCIDO

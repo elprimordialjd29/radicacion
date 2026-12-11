@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.1 — 2026-12-11
+- **Otrosí también para los PGP** (decisión del usuario): igual que la cápita, se radican hasta febrero de 2027,
+  también los que empezaron después de enero. Antes no les llegaba porque su número termina en una sigla
+  (`PGP-…-2026-05-SM`) y la vigencia se leía solo de números como `PMS-…-2026-30`; ahora la lee
+  `modalidad.vigencia` para el bot (consulta de enero y febrero de 2027) y para la Liquidación LMA.
+  - Tablero: en PGP cuentan las atenciones de enero y febrero de 2027 (llegan en sus facturas de esos meses); en la
+    cápita, solo enero (su febrero llega con la cápita de marzo).
+  - Reporte: esos dos meses van al mismo tope mensual de cada contrato, contado desde su propio inicio.
+  - Con Modalidad = PGP, las atenciones de diciembre salían «Sin RIPS» en vez de «en plazo». Corregido.
+  - El ingreso dice «Radicación Cápita y PGP».
+  - Pruebas: `test_pgp.py` (6), `test_liquidacion_datos.py` (13) y `test_otrosi.py` (2, con el venv del servidor).
+
 ## 0.21.0 — 2026-12-11
 - **Modalidad PGP.** Entran los 10 contratos PGP 2026 (Pago Global Prospectivo) junto a los 144 de cápita. Los
   prestadores que ya existían (mismo NIT) conservan el nombre que ya tenían. En el SIE

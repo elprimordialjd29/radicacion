@@ -142,9 +142,9 @@ def aplicar_otrosi(meta):
     except ValueError:
         cfg = {}
     for c, m in meta.items():
-        vig = re.search(r"-(\d{4})-\d+$", str(c))
-        hasta = str(cfg.get(vig.group(1)) or "") if vig else ""
-        if not re.fullmatch(r"\d{4}-\d{2}", hasta) or str(m.get("fin") or "")[:7] != f"{vig.group(1)}-12":
+        vig = modalidad.vigencia(c)   # cápita y PGP («PGP-…-2026-05-SM»): el mismo otrosí, sin importar el inicio
+        hasta = str(cfg.get(str(vig)) or "") if vig else ""
+        if not re.fullmatch(r"\d{4}-\d{2}", hasta) or str(m.get("fin") or "")[:7] != f"{vig}-12":
             continue
         a, mm = map(int, hasta.split("-"))
         m["fin_otrosi"] = (pd.Timestamp(a, mm, 1) + pd.offsets.MonthEnd(0)).strftime("%Y-%m-%d")

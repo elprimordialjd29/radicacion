@@ -144,6 +144,19 @@ def test_otrosi_enero_y_febrero_del_anio_siguiente():
     assert "PMS-1-2027-1" not in j["liq"]        # el contrato 2027 no entra en la vista 2026
 
 
+
+def test_otrosi_tambien_en_pgp():
+    # decisión del usuario (11-dic-2026): los PGP tienen el mismo otrosí que la cápita, también los que empezaron
+    # después; su número termina en una sigla («-SM», «-MD»…)
+    assert LD.meses_otrosi("PGP-44001-2026-05-SM", "2026-12-31", 2026) == 2
+    assert LD.meses_otrosi("PGP-44078-2026-11-MD", "2026-12-31", 2026) == 2
+    con = _bd()
+    _pref(con, 1980, "LIQUIDACION PGP ENERO 2027 SUBSIDIADO", "2027/01/01", {"PGP-44001-2026-05-SM": (500, 0)})
+    _pref(con, 1990, "LIQUIDACION PGP MARZO 2027 SUBSIDIADO", "2027/03/01", {"PGP-44001-2026-05-SM": (500, 0)})
+    j = LD.armar(con, [{"contrato": "PGP-44001-2026-05-SM", "fin": "2026-12-31"}], 2026)
+    rs = j["liq"]["PGP-44001-2026-05-SM"]["RS"]
+    assert rs["13"]["p"] == 1980 and "15" not in rs          # enero 2027 entra (otrosí); marzo 2027 ya no
+
 def test_marcar_vigentes_solo_en_los_anios_vistos():
     con = _bd()
     _pref(con, 30, "LIQUIDACION SUBSIDIADO MAYO 2026", "2026/05/01", {"PMS-1-2026-1": (100, 5)})

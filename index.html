@@ -411,7 +411,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita y PGP · v0.21.0</div>
+          <div class="usr-ver">Radicación cápita y PGP · v0.21.1</div>
         </div>
       </div>
     </div>
@@ -657,12 +657,14 @@ function llenarTipos() {
 // mes de la vista del año → [año, mes] reales (13 = enero del año siguiente) y la clave «año-mes» de los índices
 const real = (anio, m) => { const t = anio * 12 + (m - 1); return [Math.floor(t / 12), (t % 12) + 1]; };
 const clave = (anio, m) => real(anio, m).join('-');
-// meses de otrosí de la vigencia `anio` (los contratos que terminaban en diciembre de ese año y siguen hasta fin_otrosi)
+// meses de otrosí de la vigencia `anio` (los contratos que terminaban en diciembre de ese año y siguen hasta fin_otrosi;
+// cápita y PGP, sin importar el mes en que empezaron)
+const conOtrosi = (c, anio) => !!c.fin_otrosi && String(c.fin || '').startsWith(anio + '-');
 function mesesOtrosi(anio) {
   let n = 0;
   for (const c of D?.contratos || []) {
-    if (!c.fin_otrosi || !String(c.fin || '').startsWith(anio + '-')) continue;
-    if (st.mod && modalidadDe(c.contrato) !== st.mod) continue;   // con PGP elegido no salen meses de otrosí (no tienen)
+    if (!conOtrosi(c, anio)) continue;
+    if (st.mod && modalidadDe(c.contrato) !== st.mod) continue;   // solo los de la modalidad elegida
     const [a, m] = c.fin_otrosi.split('-').map(Number);
     n = Math.max(n, (a - anio) * 12 + m - 12);
   }
@@ -671,10 +673,10 @@ function mesesOtrosi(anio) {
 // meses de otrosí de UN contrato (los que van después de su fin)
 const otrosiDe = (c) => { if (!c.fin_otrosi || !c.fin) return 0; const a = new Date(c.fin + 'T00:00'), b = new Date(c.fin_otrosi + 'T00:00');
   return Math.max(0, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()); };
-// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1 (PGP: con su factura de m, sin otrosí); los meses del otrosí
-// solo si esa cápita está dentro del otrosí
-const aplicaAt = (m) => m <= 12 || m + 1 <= 12 + mesesOtrosi(st.anio);
-const vigAt = (c, anio, m) => vigente(c, anio, m) && (m <= 12 || vigente(c, anio, m + 1));
+// mes de ATENCIÓN m: su RIPS llega con la cápita de m+1 o con la factura PGP de m; los meses del otrosí (13, 14…) solo
+// si esa factura está dentro del otrosí: en la cápita, enero (su cápita es la de febrero); en el PGP, enero y febrero
+const vigAt = (c, anio, m) => vigente(c, anio, m) && (m <= 12 || vigente(c, anio, m + desfase(c.contrato)));
+const aplicaAt = (m) => m <= 12 || (D?.contratos || []).some((c) => conOtrosi(c, st.anio) && deModalidad(c) && vigAt(c, st.anio, m));
 
 function vigente(c, anio, mes) {   // mes 13, 14… = año siguiente (Date lo resuelve solo)
   const ini = c.inicio ? new Date(c.inicio + 'T00:00') : null;
@@ -1615,7 +1617,7 @@ const MODALIDADES = { '01': 'Intramural', '02': 'Extramural unidad móvil', '03'
   '06': 'Telemedicina interactiva', '07': 'Telemedicina no interactiva', '08': 'Telemedicina telexperticia', '09': 'Telemedicina telemonitoreo' };
 const conModalidad = (m) => ['3280', 'asis', 'todos', 'dx'].includes(m);   // medicamentos no traen modalidad en el RIPS
 async function renderFrecuencia(lista, mesesTodos) {
-  const meses = selMeses(mesesTodos).filter(aplicaAt);   // meses de atención (los del otrosí solo si su cápita cae en él)
+  const meses = selMeses(mesesTodos).filter(aplicaAt);   // meses de atención (los del otrosí solo si su factura cae en él)
   const tipos = [...new Set(D.contratos.filter(deModalidad).map((c) => tipoDe(c.contrato)))].sort();
   // con una modalidad elegida arriba se muestra un tipo de esa modalidad (TODOS solo si la modalidad tiene varios tipos)
   if (tipos.length && (frTipo === 'TODOS' ? tipos.length < 2 : !tipos.includes(frTipo))) {

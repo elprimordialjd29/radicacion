@@ -20,6 +20,8 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+import modalidad
+
 BASE = Path(__file__).resolve().parent
 DB = BASE / "worker_datos" / "liquidacion.db"
 CARPETA = BASE / "descargas" / "prefacturas"
@@ -293,9 +295,8 @@ def meses_otrosi(contrato, fin, anio):
         cfg = json.loads(OTROSI.read_text(encoding="utf-8")) if OTROSI.exists() else {}
     except ValueError:
         return 0
-    vig = re.search(r"-(\d{4})-\d+$", str(contrato))
     hasta = str(cfg.get(str(anio)) or "")
-    if not vig or vig.group(1) != str(anio) or not re.fullmatch(r"\d{4}-\d{2}", hasta):
+    if modalidad.vigencia(contrato) != int(anio) or not re.fullmatch(r"\d{4}-\d{2}", hasta):   # cápita y PGP
         return 0
     if fin and str(fin)[:7] != f"{anio}-12":
         return 0
