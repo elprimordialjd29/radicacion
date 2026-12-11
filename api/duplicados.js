@@ -2,8 +2,9 @@
 //   GET /api/duplicados               → facturas duplicadas: resumen y pares (permiso ver_reporte)
 //   GET /api/duplicados?excel=1       → Excel con detalle de servicios repetidos (datos de pacientes:
 //                                        permiso descargar_rips)
-//   GET /api/frecuencia?tipo&anio&meses&regimen&modalidad → frecuencia de uso de CUPS y diagnósticos (ver_reporte)
-//   GET /api/frecuencia-cursos?tipo&anio&meses&regimen → hoja de curso de vida y oportunidad (ver_reporte)
+//   GET /api/frecuencia?tipo&anio&meses&regimen&modalidad&contratacion → frecuencia de uso de CUPS y diagnósticos (ver_reporte)
+//   GET /api/frecuencia-cursos?tipo&anio&meses&regimen&contratacion → hoja de curso de vida y oportunidad (ver_reporte)
+//   (modalidad = de realización del RIPS; contratacion = Cápita o PGP, solo acota TODOS)
 //   GET /api/frecuencia-catalogo      → catálogos de CUPS/diagnósticos por tipo de contrato (ver_reporte)
 //   PUT /api/frecuencia-catalogo?tipo=DNT {actividades, diagnosticos} → cargar catálogo (admin_usuarios)
 //   GET  /api/liquidacion?anio        → liquidación LMA por contrato, régimen y mes (ver_liquidacion)
@@ -19,16 +20,16 @@ const json = (res, r, t) => res.status(r.status).setHeader('Content-Type', 'appl
 
 async function frecuencia(req, res) {
   if (!(await requiere(req, res, 'ver_reporte'))) return;
-  const { tipo = '', anio = '', meses = '', regimen = '', modalidad = '' } = req.query;
-  const r = await worker('/frecuencia?' + new URLSearchParams({ tipo, anio, meses, regimen, modalidad }), { signal: AbortSignal.timeout(55000) });
+  const { tipo = '', anio = '', meses = '', regimen = '', modalidad = '', contratacion = '' } = req.query;
+  const r = await worker('/frecuencia?' + new URLSearchParams({ tipo, anio, meses, regimen, modalidad, contratacion }), { signal: AbortSignal.timeout(55000) });
   return json(res, r, await r.text());
 }
 
 // hoja de curso de vida y oportunidad del Excel de frecuencia
 async function cursos(req, res) {
   if (!(await requiere(req, res, 'ver_reporte'))) return;
-  const { tipo = '', anio = '', meses = '', regimen = '' } = req.query;
-  const r = await worker('/frecuencia/cursos?' + new URLSearchParams({ tipo, anio, meses, regimen }), { signal: AbortSignal.timeout(55000) });
+  const { tipo = '', anio = '', meses = '', regimen = '', contratacion = '' } = req.query;
+  const r = await worker('/frecuencia/cursos?' + new URLSearchParams({ tipo, anio, meses, regimen, contratacion }), { signal: AbortSignal.timeout(55000) });
   return json(res, r, await r.text());
 }
 

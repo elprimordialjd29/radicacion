@@ -39,9 +39,11 @@ CAMPOS = {
 }
 RE_CIE = re.compile(r"^[A-Z]\d{2}[0-9X]?$")
 VERSION_CACHE = 2   # 2: resumen DNT con modalidad
-# tipos de contrato que se cuentan con la matriz 3280 (versión sencilla); TODOS = toda la EPS;
-# los demás, como la Evaluación Cápita Asistencial; un tipo con catálogo cargado usa su catálogo (p. ej. DNT)
+# tipos de contrato que se cuentan con la matriz 3280 (versión sencilla); TODOS = toda la EPS; PGP (servicios de
+# especialidad) cuenta todos los códigos del RIPS, igual que TODOS; los demás, como la Evaluación Cápita Asistencial;
+# un tipo con catálogo cargado usa su catálogo (p. ej. DNT)
 TIPOS_3280 = {"PMS", "RCV"}
+TIPOS_TODOS = {"TODOS", "PGP"}
 # registros de los archivos de urgencias y hospitalización del RIPS (no traen código de servicio)
 NOMBRES_SECCION = {"URGENCIAS": "Atención de urgencias (archivo de urgencias del RIPS)",
                    "HOSPITALIZACION": "Hospitalización (archivo de hospitalización del RIPS)"}
@@ -71,6 +73,23 @@ def tipo_contrato(contrato):
     """Tipo del contrato igual que en la pantalla (tipoDe): «MD-RCV-20001-…» → MD-RCV, «PMS-44001-…» → PMS."""
     m = re.match(r"^[A-Z]+(?:-[A-Z]+)?(?=-\d)", str(contrato or "").upper())
     return m.group(0) if m else ""
+
+
+def modalidad_contrato(contrato):
+    """Modalidad de contratación igual que en la pantalla (modalidadDe): «PGP-…» → PGP (Pago Global Prospectivo);
+    todos los demás → Cápita. En el SIE los dos salen con el filtro «Capita RS/RC»."""
+    return "PGP" if tipo_contrato(str(contrato or "").strip()) == "PGP" else "Cápita"
+
+
+def contratos_de(tipo, contratos_meta, modalidad_contratacion=""):
+    """Contratos que entran en la frecuencia de un tipo. TODOS = toda la EPS o, si el tablero filtra una modalidad
+    (Cápita o PGP), solo los de esa modalidad; un tipo concreto (PMS, PGP…) ya es de una sola modalidad."""
+    t = tipo.upper()
+    if t != "TODOS":
+        return [c for c in contratos_meta if tipo_contrato(c["contrato"]) == t]
+    if modalidad_contratacion not in ("Cápita", "PGP"):
+        return list(contratos_meta)
+    return [c for c in contratos_meta if modalidad_contrato(c["contrato"]) == modalidad_contratacion]
 
 
 def departamento(contrato):
@@ -329,7 +348,7 @@ class Frecuencia:
         t = tipo.upper()
         if t in self.catalogo():
             return "dx"
-        if t == "TODOS":
+        if t in TIPOS_TODOS:
             return "todos"
         if t.split("-")[0] in ("MD", "MDC"):   # contratos de medicamentos (incl. MD-RCV): solo medicamentos
             return "med"
@@ -356,16 +375,18 @@ class Frecuencia:
                         meses_con.add(m)
         return rutas
 
-    def solicitar(self, tipo, anio, meses, regimen, contratos_meta, hist, encolar=True, modalidad="", motor=None):
+    def solicitar(self, tipo, anio, meses, regimen, contratos_meta, hist, encolar=True, modalidad="", motor=None,
+                  modalidad_contratacion=""):
         """Resultado listo o, si falta calcular contratos, {'calculando': True, 'hechos', 'total'} (se calcula aparte).
-        motor="cv" → hoja de curso de vida y oportunidad (sirve para cualquier tipo, también DNT y TODOS)."""
+        motor="cv" → hoja de curso de vida y oportunidad (sirve para cualquier tipo, también DNT y TODOS).
+        «modalidad» es la de realización del RIPS (intramural…); «modalidad_contratacion» (Cápita o PGP) solo acota TODOS."""
         motor = motor or self.motor_de(tipo)
         if motor == "dx":
             res = self.calcular(tipo, anio, meses, regimen, contratos_meta, hist, modalidad=modalidad)
             res["motor"] = "dx"
             return res
         t = tipo.upper()
-        contratos = [c for c in contratos_meta if t == "TODOS" or tipo_contrato(c["contrato"]) == t]
+        contratos = contratos_de(t, contratos_meta, modalidad_contratacion)
         tareas, faltan, meses_con = [], [], set()
         # TODOS también clasifica con los catálogos cargados: si cambian, se recalcula
         extra = ""
@@ -390,6 +411,8 @@ class Frecuencia:
         else:
             res = self._agregar(motor, t, anio, meses, regimen, tareas, modalidad)
         res["meses_datos"] = sorted(meses_con)   # meses de atención que sí tienen RIPS radicados
+        if t == "TODOS" and modalidad_contratacion in ("Cápita", "PGP"):
+            res["modalidad_contratacion"] = modalidad_contratacion
         return res
 
     def _agregar_cv(self, tipo, anio, meses, regimen, tareas):

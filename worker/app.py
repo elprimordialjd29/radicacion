@@ -460,14 +460,15 @@ def frecuencia_guardar(tipo: str, c: CatalogoFrec, x_token: str = Header("")):
 
 
 @app.get("/frecuencia/cursos")
-def frecuencia_cursos(tipo: str, anio: int, meses: str, regimen: str = "", x_token: str = Header("")):
+def frecuencia_cursos(tipo: str, anio: int, meses: str, regimen: str = "", x_token: str = Header(""),
+                      contratacion: str = ""):
     """Hoja de curso de vida y oportunidad (días atención → radicación) del Excel de frecuencia."""
-    return frecuencia(tipo, anio, meses, regimen, "", x_token, motor="cv")
+    return frecuencia(tipo, anio, meses, regimen, "", x_token, motor="cv", contratacion=contratacion)
 
 
 @app.get("/frecuencia")
 def frecuencia(tipo: str, anio: int, meses: str, regimen: str = "", modalidad: str = "", x_token: str = Header(""),
-               motor: str = ""):
+               motor: str = "", contratacion: str = ""):
     auth(x_token)
     try:
         lista = sorted({int(m) for m in meses.split(",") if m.strip()})
@@ -481,7 +482,7 @@ def frecuencia(tipo: str, anio: int, meses: str, regimen: str = "", modalidad: s
         raise HTTPException(404, "Sin historial")
     meta = json.loads(CATALOGO.read_text(encoding="utf-8")) if CATALOGO.exists() else []
     return FREC.solicitar(tipo, anio, lista, regimen, meta, hist, modalidad=modalidad.strip(),
-                          motor="cv" if motor == "cv" else None)
+                          motor="cv" if motor == "cv" else None, modalidad_contratacion=contratacion.strip())
 
 
 def _meses_activos(anio):
@@ -544,7 +545,9 @@ def crear(c: NuevaConsulta, x_token: str = Header("")):
     regs = ["RC", "RS"]   # siempre los dos regímenes (subsidiado y contributivo)
     if not regs:
         raise HTTPException(400, "Elige al menos un régimen (RS o RC)")
-    if c.catalogo:
+    # El listado de contratos vive en el servidor (worker_datos/contratos.json); el tablero manda el que tenía al
+    # abrirse y solo sirve para crearlo si aún no existe: un tablero abierto desde antes no borra contratos nuevos.
+    if c.catalogo and not CATALOGO.exists():
         CATALOGO.write_text(json.dumps([x.model_dump() for x in c.catalogo], ensure_ascii=False),
                             encoding="utf-8")
     if not CATALOGO.exists():
