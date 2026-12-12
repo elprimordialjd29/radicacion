@@ -25,9 +25,16 @@ las descargas (el nombre del archivo lleva `_PGP` o `_Capita`). Ver [Modalidad P
 Cada celda de Atenciones por mes lleva el nombre del mes arriba. ⏳ = aún en plazo, ✕ = sin RIPS,
 — = fuera de vigencia.
 
+Los meses de la tabla (y de los botones de meses) salen de los contratos que dejan los filtros de arriba: con
+solo cápita la tabla empieza en marzo; con PGP, en enero; un contrato que empezó en mayo, en mayo. Si un RIPS
+trae atenciones de un mes fuera de la vigencia del contrato (p. ej. febrero en un contrato que empezó en marzo),
+esa celda sale en gris como **fuera de vigencia**, con sus usuarios y descargas, pero no cuenta en el Tablero ni
+entra al Unificado.
+
 ### Descarga unificada de varios meses
 1. Elige los meses (p. ej. Jul, Ago, Sep o Desde Marzo / Hasta Septiembre).
-2. Debajo de cada contrato aparece **⬇ Unificado Jul–Sep** con **RS** y **RC**, cada uno **TXT**, **JSON** y **SIE**.
+2. Debajo de cada contrato aparece **⬇ Unificado Jul–Sep** con **RS** y **RC**, cada uno **TXT**, **JSON** y **SIE**
+   (solo los meses del contrato: la cápita desde marzo, o desde el mes en que empezó).
 3. El archivo trae en cada sección (consultas, procedimientos, urgencias, medicamentos, otros
    servicios…) las líneas de **todos** esos meses; usuarios sin repetir; todas las facturas.
    Nombre: `RIPS_<contrato>_atenciones_2026-07_a_2026-09_RS_unificado.txt`. Si pasa de 4 MB baja en .zip.

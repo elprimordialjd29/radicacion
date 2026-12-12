@@ -158,6 +158,8 @@ tr:hover td { background: var(--surface-2); }
 .celda { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .celda .lin { display: flex; align-items: center; gap: 4px; }
 .celda .rg { font-size: 10.5px; font-weight: 700; color: var(--ink-2); min-width: 20px; }
+.celda .lin.fuera { opacity: .6; }
+.celda .fuera-txt { font-size: 10.5px; color: var(--ink-3); }
 .celda .dl { margin-left: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 12px; color: var(--ink-2); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
@@ -411,7 +413,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita y PGP · v0.21.2</div>
+          <div class="usr-ver">Radicación cápita y PGP · v0.21.3</div>
         </div>
       </div>
     </div>
@@ -703,11 +705,13 @@ const ripsUrl = (contrato, anio, mes, regimen, formato, por = 'capita') => {
 // varios meses elegidos → un solo RIPS por régimen con las atenciones de todos esos meses (solo descarga)
 function unificado(c, meses) {
   if (!puede('descargar_rips') || meses.length < 2) return '';
-  const con = (rg) => meses.filter((m) => (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).some((r) => (r.regimen || 'RS') === rg));
+  // solo los meses del contrato (las atenciones de antes de su inicio o después de su fin se bajan aparte, en su celda)
+  const con = (rg) => meses.filter((m) => vigAt(c, st.anio, m) && (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).some((r) => (r.regimen || 'RS') === rg));
   const regs = ['RS', 'RC'].filter((rg) => (!st.reg || st.reg === rg) && con(rg).length > 1);
   if (!regs.length) return '';
   const url = (rg, f) => `/api/rips?${new URLSearchParams({ contrato: c.contrato, anio: st.anio, regimen: rg, formato: f, meses: con(rg).join(',') })}`;
-  return `<div class="unif"><small>⬇ Unificado ${MESES[meses[0] - 1]}–${MESES[meses[meses.length - 1] - 1]}</small>${regs.map((rg) => {
+  const delContrato = meses.filter((m) => vigAt(c, st.anio, m));   // el rango que dice la etiqueta: los meses del contrato
+  return `<div class="unif"><small>⬇ Unificado ${MESES[delContrato[0] - 1]}–${MESES[delContrato[delContrato.length - 1] - 1]}</small>${regs.map((rg) => {
     const ms = con(rg), tip = `Un solo RIPS ${rg} con las atenciones de ${ms.map((m) => MESES_L[m - 1]).join(', ')}`;
     return `<span class="lin"><span class="rg">${rg}</span><span class="dl"><a href="${url(rg, 'txt')}" title="${tip} (TXT, sin líneas corridas)">TXT</a><a href="${url(rg, 'json')}" title="${tip} (JSON)">JSON</a><a href="${url(rg, 'sie')}" title="${tip} (TXT original del SIE, tal cual)">SIE</a></span></span>`;
   }).join('')}</div>`;
@@ -721,6 +725,7 @@ function fechaCargue(r) {
   return tardio ? { f: vis, detectado: true } : { f: rec, detectado: false };
 }
 const ddmm = (f) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '');
+const diaTxt = (f) => (f ? `${+f.slice(8, 10)} ${MESES[+f.slice(5, 7) - 1].toLowerCase()} ${f.slice(0, 4)}` : '¿?');   // «1 mar 2026»
 // cargues anteriores del mismo mes de factura y régimen (anulados o con número de recepción menor)
 function cargesPrevios(r) {
   const k = r.periodo_anio + '-' + r.periodo_mes, num = (x) => +String(x.recepcion || '').replace(/\D/g, '') || 0;
@@ -755,12 +760,15 @@ function filtrados() {
     (!t || (exacto ? (c.prestador || '').toLowerCase() === t
                    : [c.contrato, c.prestador, c.nit, c.municipio].join(' ').toLowerCase().includes(t))));
 }
-function mesesActivos() {
-  // meses con algún contrato vigente o alguna radicación, hasta el mes actual
+function mesesActivos(lista = filtrados()) {
+  // meses con algún contrato vigente o alguna radicación DE LOS CONTRATOS DE LA LISTA (los filtros de arriba), hasta el
+  // mes actual: la cápita empieza en marzo y los PGP en enero, así que enero y febrero solo salen si en la lista hay un
+  // contrato vigente esos meses (antes se miraban todos los contratos y los PGP le ponían enero y febrero a la cápita)
   const hoy = new Date(); const lim = st.anio < hoy.getFullYear() ? 12 : hoy.getMonth() + 1;
+  const ids = new Set(lista.map((c) => c.contrato));
   const out = [];
   for (let m = 1; m <= Math.min(12, lim); m++) {
-    if (D.contratos.some((c) => vigente(c, st.anio, m)) || D.registros.some((r) => r.periodo_anio == st.anio && r.periodo_mes == m)) out.push(m);
+    if (lista.some((c) => vigente(c, st.anio, m)) || D.registros.some((r) => r.periodo_anio == st.anio && r.periodo_mes == m && ids.has(r.contrato))) out.push(m);
   }
   // otrosí: enero, febrero… del año siguiente (13, 14…) se radican con los contratos de esta vigencia
   const limO = (hoy.getFullYear() - st.anio) * 12 + hoy.getMonth() + 1;   // 13 = enero del año siguiente
@@ -811,11 +819,12 @@ function periodoTxt() {
 }
 
 function estadoAt(c, anio, m) {
-  if (m > 12 && !vigAt(c, anio, m)) return { k: 'na' };
   const regs = (D.idxAt[c.contrato]?.[clave(anio, m)] || []).filter((r) => !st.reg || r.regimen === st.reg);
+  // mes fuera de la vigencia del contrato: no cuenta en el tablero, aunque un RIPS traiga atenciones de ese mes
+  // ('fuera': p. ej. febrero en un contrato que empezó en marzo; la tabla las muestra aparte, en gris)
+  if (!vigAt(c, anio, m)) return { k: regs.length ? 'fuera' : 'na', regs };
   const enPl = atencionEnPlazo(m, c);
   if (regs.length) return { k: 'ok', regs, valor: regs.reduce((s, r) => s + (r.valor || 0), 0), enPlazo: enPl };
-  if (!vigente(c, anio, m)) return { k: 'na' };
   if (enPl) return { k: 'plazo' };
   return { k: 'no' };
 }
@@ -826,7 +835,7 @@ function renderKpis(lista, meses) {
   const conRad = new Set(), conPend = new Set();
   for (const c of lista) for (const m of selMeses(meses).filter(aplicaAt)) {
     const e = estadoAt(c, st.anio, m);
-    if (e.k === 'na') continue;
+    if (e.k === 'na' || e.k === 'fuera') continue;   // fuera de la vigencia del contrato: no es un mes suyo
     if (e.k === 'plazo') { plazo++; continue; }
     if (e.k === 'ok') { valor += e.valor; regs += e.regs.length; conRad.add(c.contrato); }
     if (e.enPlazo) { adelantados++; continue; }      // mes aún en plazo: no entra al % (ni a favor ni en contra)
@@ -852,7 +861,7 @@ function renderChart(lista, meses) {
     let vig = 0, ok = 0, valor = 0, plazo = 0;
     for (const c of lista) {
       const e = estadoAt(c, st.anio, m);
-      if (e.k === 'na') continue;
+      if (e.k === 'na' || e.k === 'fuera') continue;   // fuera de la vigencia del contrato: no cuenta
       vig++;                                     // todos los vigentes cuentan en el total
       if (e.k === 'plazo') plazo++;
       if (e.k === 'ok') { ok++; valor += e.valor; }
@@ -935,17 +944,21 @@ function renderTabla(lista, meses) {
         const mesCel = `<span class="mes-cel">${MESES[m - 1]}</span>`;   // el mes en cada celda, para no perderse al desplazar
         const regs = (D.idxAt[c.contrato]?.[clave(st.anio, m)] || []).filter((r) => !st.reg || r.regimen === st.reg);
         if (regs.length) {
+          // atenciones FUERA de la vigencia del contrato (p. ej. de febrero en un contrato que empezó en marzo): el SIE las
+          // trae en una factura del contrato y se muestran tal cual, pero en gris («—») y sin contar como mes del contrato
+          const fuera = !vigAt(c, st.anio, m);
           const porReg = {};
           for (const r of regs) (porReg[r.regimen || 'RS'] ??= []).push(r);
           const lineas = Object.keys(porReg).sort((a, b) => (a === 'RS' ? -1 : 1)).map((rg) => {
             const l = porReg[rg], us = l.reduce((x, r) => x + (r.n_usuarios || 0), 0), sv = l.reduce((x, r) => x + (r.n_servicios || 0), 0);
             const viejos = l.flatMap(cargesPrevios), fc = fechaCargue(l[0]);
-            const tip = `${rg} · atenciones de ${MESES_L[m - 1]}: ${fmtN(us)} usuarios, ${fmtN(sv)} servicios · último cargue: recepción ${l.map((r) => r.recepcion).join(', ')} de la factura ${l.map((r) => r.factura || '—').join(', ')}, ${fc.detectado ? `cargado (detectado por el bot) el ${fc.f}; la factura se radicó el ${_dia(l[0].fecha_recepcion)}` : `cargado el ${fc.f}`}${viejos.length ? ` · volvió a cargar: reemplaza ${viejos.map((r) => `recepción ${r.recepcion} (${fmtN(r.n_usuarios || 0)} usuarios, cargada ${_dia(r.fecha_recepcion)}${r.ultima_vez ? `, dejó de estar radicada el ${_dia(r.ultima_vez)}` : ''})`).join('; ')}` : ''}`;
+            const tip = (fuera ? `FUERA DE VIGENCIA: el contrato va del ${diaTxt(c.inicio)} al ${diaTxt(c.fin_otrosi || c.fin)}; estas atenciones no cuentan como mes del contrato · ` : '') +
+              `${rg} · atenciones de ${MESES_L[m - 1]}: ${fmtN(us)} usuarios, ${fmtN(sv)} servicios · último cargue: recepción ${l.map((r) => r.recepcion).join(', ')} de la factura ${l.map((r) => r.factura || '—').join(', ')}, ${fc.detectado ? `cargado (detectado por el bot) el ${fc.f}; la factura se radicó el ${_dia(l[0].fecha_recepcion)}` : `cargado el ${fc.f}`}${viejos.length ? ` · volvió a cargar: reemplaza ${viejos.map((r) => `recepción ${r.recepcion} (${fmtN(r.n_usuarios || 0)} usuarios, cargada ${_dia(r.fecha_recepcion)}${r.ultima_vez ? `, dejó de estar radicada el ${_dia(r.ultima_vez)}` : ''})`).join('; ')}` : ''}`;
             const marca = viejos.length ? `<span class="recarga" title="Volvió a cargar: último cargue ${fc.f}">↻ ${ddmm(fc.f)}</span>` : '';
-            return `<span class="lin" data-tip="${esc(tip)}"><span class="st ok"><i>✓</i> ${fmtN(us)}</span><span class="rg">${rg}</span>${marca}${botonesRips(c.contrato, st.anio, m, rg, 'atencion')}</span>`;
+            return `<span class="lin${fuera ? ' fuera' : ''}" data-tip="${esc(tip)}"><span class="st ${fuera ? 'na' : 'ok'}"><i>${fuera ? '—' : '✓'}</i> ${fmtN(us)}</span><span class="rg">${rg}</span>${marca}${botonesRips(c.contrato, st.anio, m, rg, 'atencion')}</span>`;
           });
-          fila.push(Object.entries(porReg).map(([rg, l]) => `${rg}: ${l.reduce((x, r) => x + (r.n_usuarios || 0), 0)} usuarios / ${l.reduce((x, r) => x + (r.n_servicios || 0), 0)} servicios`).join(' · '));
-          return `<td><div class="celda">${mesCel}${lineas.join('')}</div></td>`;
+          fila.push((fuera ? 'Fuera de vigencia, el RIPS trae: ' : '') + Object.entries(porReg).map(([rg, l]) => `${rg}: ${l.reduce((x, r) => x + (r.n_usuarios || 0), 0)} usuarios / ${l.reduce((x, r) => x + (r.n_servicios || 0), 0)} servicios`).join(' · '));
+          return `<td><div class="celda">${mesCel}${fuera ? '<small class="fuera-txt">fuera de vigencia</small>' : ''}${lineas.join('')}</div></td>`;
         }
         if (!vigAt(c, st.anio, m)) { fila.push('Fuera de vigencia'); return `<td><div class="celda">${mesCel}<span class="st na">—</span></div></td>`; }
         if (atencionEnPlazo(m, c)) {

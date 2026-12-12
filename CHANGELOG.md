@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.3 — 2026-12-12
+- **Tablero: la cápita vuelve a empezar en marzo.** Desde que entraron los PGP (que empiezan en enero), la tabla de
+  Atenciones por mes y los botones de meses sacaban enero y febrero para todos los contratos, aunque se filtrara
+  solo cápita o un municipio sin PGP. Los datos no cambiaron: ninguna radicación de cápita cambió de mes. Ahora los
+  meses salen de los contratos que dejan los filtros (cápita desde marzo, PGP desde enero, cada contrato desde su
+  inicio). Con el filtro «Cápita», las cifras del Tablero son las mismas de antes de los PGP.
+- **Atenciones fuera de la vigencia del contrato.** Si un RIPS trae atenciones de un mes en que el contrato no estaba
+  vigente (p. ej. febrero en un contrato que empezó el 1 de marzo), esa celda sale en gris como «fuera de
+  vigencia», con sus usuarios y descargas tal cual vienen del SIE. Ya no cuenta como mes con RIPS en el Tablero ni
+  en la gráfica, y no entra al Unificado. La etiqueta «⬇ Unificado» dice los meses del contrato («Mar–Dic»).
+
 ## 0.21.2 — 2026-12-11
 - **Liquidación LMA: año mal digitado en la descripción.** En el SIE, las primeras partes de la liquidación PGP de
   enero y febrero de 2026 dicen «ENERO 2025» y «FEBRERO 2025», pero sus fechas son de 2026 y solo traen contratos
