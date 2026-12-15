@@ -155,6 +155,25 @@ def test_orden_de_los_conceptos_el_del_excel_del_sie_de_cada_contrato():
     j = LD.armar(con, cat, 2026)
     assert orden("PMS-20001-2026-50", "RS", 3) == sie_kankuama
 
+
+def test_cursos_de_vida_siempre_primero():
+    # regla del usuario (dic-2026): lo que tenga curso de vida empieza por PRIMERA INFANCIA, y los seis cursos de vida van
+    # primero y en su orden, aunque un Excel del SIE los traiga después de otros conceptos (las prefacturas «SIN PMS»
+    # empiezan en JOVENES y no traen PRIMERA INFANCIA)
+    PI, INF, ADO, JOV, ADU, MAY = ("PRIMERA INFANCIA 0 A 5 AÑOS", "INFANCIA 6 A 11 AÑOS", "ADOLESCENTES 12 A 17 AÑOS",
+                                   "JOVENES 18 A 28 AÑOS", "ADULTOS 29 A 59 AÑOS", "ADULTO MAYOR DE 60 A 80 Y MAS")
+    VAC, MAT, PED = "VACUNACION", "MATERNO PERINATAL - CONTROL PRENATAL", "PEDIATRIA"
+    con = _bd()
+    _pref_cols(con, 1830, "LIQUIDACION CONTRATOS OCTUBRE 2026 CONTRIBUTIVO SIN PMS", "2026/10/01", "CMP-1", [JOV, ADU, MAY, VAC, MAT, PED])
+    _pref_cols(con, 1831, "LIQUIDACION CONTRATOS OCTUBRE 2026 SUBSIDIADO", "2026/10/01", "PMS-1", [VAC, PI, ADO])
+    _pref_cols(con, 1832, "LIQUIDACION CONTRATOS NOVIEMBRE 2026 SUBSIDIADO", "2026/11/01", "ASE-1", [PED, VAC])
+    j = LD.armar(con, [{"contrato": "CMP-1"}, {"contrato": "PMS-1"}, {"contrato": "ASE-1"}], 2026)
+    assert j["conceptos"][:5] == [PI, ADO, JOV, ADU, MAY]          # los cursos de vida que hay, en su orden
+    assert [j["conceptos"][i] for i in j["cursos"]] == [PI, ADO, JOV, ADU, MAY]
+    assert j["conceptos"][5:] == [VAC, MAT, PED]                  # lo demás, en el orden de los Excel del SIE
+    assert LD.curso_de_vida(INF) == 1 and LD.curso_de_vida("ADULTO MAYOR (60 Y MAS)") == 5
+    assert LD.curso_de_vida("ADULTOS 29 A 59 AÑOS") == 4 and LD.curso_de_vida("ATENCION POSPARTO BINOMIO MADRE E HIJO") is None
+
 def test_prefactura_no_vigente_no_cuenta():
     con = _bd()
     _pref(con, 10, "LIQUIDACION SUBSIDIADO MAYO 2026", "2026/05/01", {"PMS-1": (100, 5)})

@@ -100,9 +100,11 @@ afiliados y se liquidan por anticipado (pago prospectivo), así que pueden tener
 - **Regla: siempre la última.** Por contrato, mes y régimen vale la prefactura de número más alto que trae
   ese contrato, aunque se haya hecho meses después (un ajuste de marzo hecho en julio reemplaza a marzo) o
   diga «PRUEBA». Los valores son los del Excel del SIE, sin recalcular.
-- **Orden de las columnas de concepto** (detalle y ⬇ Excel): el del Excel del SIE de cada contrato (p. ej.
-  PRIMERA INFANCIA, INFANCIA, ADOLESCENTES, JOVENES…). Una prefactura nueva de otro contrato con otro orden no lo
-  cambia.
+- **Orden de las columnas de concepto** (detalle y ⬇ Excel): lo que tenga curso de vida empieza por **PRIMERA
+  INFANCIA**, con los seis cursos de vida en su orden (PRIMERA INFANCIA, INFANCIA, ADOLESCENTES, JOVENES, ADULTOS,
+  ADULTO MAYOR); los que no tienen valor salen en 0 en el Excel y con «—» en el detalle. Después, los demás conceptos
+  en el orden del Excel del SIE. Los contratos sin curso de vida (ASE, ASB, EB, DNT, PAI…) traen solo sus conceptos
+  con valor. Una prefactura nueva de otro contrato con otro orden no cambia el orden.
 - **Mes de cada prefactura**: el que nombra su descripción, aunque las fechas digan otro (hay prefacturas que
   dicen ABRIL con fechas de marzo). Si la descripción nombra el mes de las fechas pero con otro año
   («ENERO 2025» con fechas de enero 2026), el año es el de las fechas. Las dos salen en «Revisar» con su aviso.

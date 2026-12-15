@@ -413,7 +413,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita y PGP · v0.21.4</div>
+          <div class="usr-ver">Radicación cápita y PGP · v0.21.5</div>
         </div>
       </div>
     </div>
@@ -2240,8 +2240,9 @@ function detalleLiq(contrato, rg, m) {
   const x = celdaLiq(contrato, rg, m); if (!x) return;
   const c = D.contratos.find((k) => k.contrato === contrato) || {};
   const p = LQ.pref[x.p] || {}, inf = LQ.info[contrato] || [];
-  const conceptos = Object.entries(x.c).map(([i, v]) => [LQ.conceptos[+i] || '¿?', v, +i]).sort((a, b) => a[2] - b[2]);
-  const suma = conceptos.reduce((s, [, v]) => s + v, 0);
+  // en el orden del módulo; con algún curso de vida, empieza por PRIMERA INFANCIA (los que no tienen valor, con «—»)
+  const conceptos = columnasLiq([{ x }]).map((i) => [LQ.conceptos[i] || '¿?', x.c[i], i]);
+  const suma = conceptos.reduce((s, [, v]) => s + (v || 0), 0);
   mostrarModal(`<div class="dt-cab"><div><div class="rp-kicker">Liquidación LMA · ${REG_NOM[rg]} · ${MESES_L[m - 1]} ${st.anio}</div>
       <h3 id="modalTitulo" class="dt-titulo">${esc(contrato)}</h3>
       <div class="sub">${esc(inf[1] || c.prestador || '')} · NIT ${esc(inf[0] || c.nit || '')} · ${esc(c.municipio || inf[2] || '')}</div></div>
@@ -2256,7 +2257,7 @@ function detalleLiq(contrato, rg, m) {
     </div>
     <h4 class="dt-sub">Detalle por concepto</h4>
     ${conceptos.length ? `<table><thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead><tbody>${conceptos.map(([n, v]) =>
-      `<tr><td>${esc(n)}</td><td class="num">${fmtValor(v)}</td></tr>`).join('')}</tbody>
+      `<tr><td>${esc(n)}</td><td class="num">${v ? fmtValor(v) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
       <tfoot><tr><th>Suma de los conceptos</th><th class="num">${fmtValor(suma)}</th></tr></tfoot></table>
       ${Math.abs(suma - x.t) > 1 ? '<p class="sub">⚠ La suma de los conceptos no coincide con el TOTAL del SIE.</p>' : ''}`
     : '<p class="muted">El Excel del SIE trae solo el TOTAL de este contrato (sin detalle por concepto).</p>'}
@@ -2334,10 +2335,18 @@ async function actualizarLiq() {
 
 // ---- Excel de la liquidación (formato del Excel del SIE: NIT, IPS, contrato, TOTAL, AFILIADOS y conceptos)
 // hoja de un régimen: una fila por contrato y mes; total al final en negrilla
+// columnas de concepto de una hoja: las que traen valor, en el orden del módulo. Si la hoja trae algún curso de vida,
+// empieza por PRIMERA INFANCIA con los seis cursos de vida (vacíos si no tienen valor); si no trae ninguno (ASE, ASB,
+// EB…), solo sus conceptos con valor
+function columnasLiq(datos) {
+  const usados = LQ.conceptos.map((_, i) => i).filter((i) => datos.some((d) => d.x.c[i]));
+  const cursos = LQ.cursos || [];
+  return usados.some((i) => cursos.includes(i)) ? [...cursos, ...usados.filter((i) => !cursos.includes(i))] : usados;
+}
 function hojaLiq(wb, nombre, rg, contratos, M, enc) {
   const datos = [];
   for (const c of contratos) for (const m of M) { const x = celdaLiq(c.contrato, rg, m); if (x) datos.push({ c, m, x }); }
-  const usados = LQ.conceptos.map((_, i) => i).filter((i) => datos.some((d) => d.x.c[i]));
+  const usados = columnasLiq(datos);
   const filas = [['Departamento', 'MUNICIPIO', 'NIT', 'NOMBRE IPS', 'NÚMERO CONTRATO', 'MES', 'PREFACTURA', 'DESCRIPCIÓN PREFACTURA', 'TOTAL', 'AFILIADOS', ...usados.map((i) => LQ.conceptos[i])]];
   const suma = (f) => datos.reduce((s, d) => s + (f(d) || 0), 0);
   for (const { c, m, x } of datos) {

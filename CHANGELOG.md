@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.5 — 2026-12-15
+- **Liquidación LMA: todo lo que tenga curso de vida empieza por PRIMERA INFANCIA** (pedido del usuario). Los seis
+  cursos de vida van siempre primero y en su orden (PRIMERA INFANCIA, INFANCIA, ADOLESCENTES, JOVENES, ADULTOS, ADULTO
+  MAYOR), aunque el Excel del SIE de algunas prefacturas («… SIN PMS») empiece en JOVENES. En el ⬇ Excel, una hoja con
+  algún curso de vida trae los seis (en 0 los que no tienen valor); en el detalle, con «—». Los contratos sin curso de
+  vida (ASE, ASB, EB, DNT, PAI, RCV, MD) siguen con solo sus conceptos con valor. Valores sin cambios.
+  - Prueba: `test_liquidacion_datos.py` (16).
+
 ## 0.21.4 — 2026-12-15
 - **Liquidación LMA: las columnas de concepto vuelven al orden del Excel del SIE.** La app usaba un solo orden para
   todos los contratos, tomado de la prefactura más nueva. Una prefactura nueva de otro contrato que empieza en

@@ -309,10 +309,24 @@ def meses_otrosi(contrato, fin, anio):
     return max(0, (a - anio) * 12 + m - 12)
 
 
+# los seis cursos de vida (Res. 3280), en su orden. Regla del usuario: lo que tenga curso de vida empieza por PRIMERA
+# INFANCIA (las prefacturas «SIN PMS» del SIE empiezan en JOVENES y no traen PRIMERA INFANCIA)
+CURSOS_VIDA = (r"PRIMERA INFANCIA", r"INFANCIA", r"ADOLESCEN", r"(JOVEN|JUVENTUD)", r"(ADULTOS?|ADULTEZ)\b(?! MAYOR)",
+               r"(ADULTO MAYOR|VEJEZ)")
+
+
+def curso_de_vida(nombre):
+    """0 = PRIMERA INFANCIA, 1 = INFANCIA, 2 = ADOLESCENTES, 3 = JOVENES, 4 = ADULTOS, 5 = ADULTO MAYOR; None si el
+    concepto no es un curso de vida (VACUNACION, MATERNO PERINATAL, PEDIATRIA…)."""
+    n = sin_tildes(nombre)
+    return next((i for i, patron in enumerate(CURSOS_VIDA) if re.match(patron, n)), None)
+
+
 def ordenar_conceptos(columnas_por_prefactura):
     """Un solo orden de columnas de concepto que respeta el orden de CADA Excel del SIE (listas de la más vieja a la
     más nueva): si un Excel trae A antes que B, A va antes que B. Si dos Excel ordenan distinto un par, manda lo que
-    dicen más prefacturas y, empatados, el de la más vieja; lo que el SIE no ordena entre sí, por primera aparición."""
+    dicen más prefacturas y, empatados, el de la más vieja; lo que el SIE no ordena entre sí, por primera aparición.
+    Los cursos de vida van siempre primero y en su orden (PRIMERA INFANCIA … ADULTO MAYOR)."""
     votos, rango = {}, {}
     for cols in columnas_por_prefactura:
         cols = list(dict.fromkeys(cols))
@@ -332,7 +346,8 @@ def ordenar_conceptos(columnas_por_prefactura):
         orden.append(n)
         puestos.add(n)
         faltan.discard(n)
-    return orden
+    cursos = sorted((n for n in orden if curso_de_vida(n) is not None), key=curso_de_vida)   # estable: empates, como venían
+    return cursos + [n for n in orden if curso_de_vida(n) is None]
 
 
 def armar(con, catalogo, anio):
@@ -373,7 +388,10 @@ def armar(con, catalogo, anio):
     # vista, así cada contrato sale como en su Excel aunque llegue una prefactura nueva de otro contrato con otro orden
     # (antes mandaba la prefactura más nueva y una de otro contrato le cambió el orden a todos)
     en_vista = sorted({x[0] for lst in grupos.values() for x in lst})
-    conceptos = ordenar_conceptos([json.loads(prefs[k][8] or "[]") for k in en_vista])
+    secuencias = [json.loads(prefs[k][8] or "[]") for k in en_vista]
+    conocidos = {n for sq in secuencias for n in sq}
+    sueltos = sorted({n for lst in grupos.values() for n in json.loads(lst[0][6] or "{}")} - conocidos)   # no debería haber
+    conceptos = ordenar_conceptos(secuencias + [[n] for n in sueltos])
     pos = {nom: i for i, nom in enumerate(conceptos)}
 
     liq, info, uso = {}, {}, {}
@@ -413,6 +431,7 @@ def armar(con, catalogo, anio):
         "anio": anio,
         "corrida": corrida,
         "conceptos": conceptos,
+        "cursos": [i for i, n in enumerate(conceptos) if curso_de_vida(n) is not None],   # índices, en su orden
         "pref": {str(k): {"d": p[1], "fi": p[2], "ff": p[3], "m": mes_vista.get(k, p[5]), "r": p[6], "av": p[7] or "", "vig": int(p[10] or 0),
                           "n": nuestros.get(k, [0, 0])[0], "v": nuestros.get(k, [0, 0])[1], "uso": uso.get(k, 0),
                           "nuevo": p[11], "bajada": p[12]}
