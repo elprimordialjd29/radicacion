@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.4 — 2026-12-15
+- **Liquidación LMA: las columnas de concepto vuelven al orden del Excel del SIE.** La app usaba un solo orden para
+  todos los contratos, tomado de la prefactura más nueva. Una prefactura nueva de otro contrato que empieza en
+  JOVENES le cambió el orden a todos: 887 celdas de 51 contratos salían con un orden distinto al de su Excel (p. ej.
+  JOVENES antes que PRIMERA INFANCIA). Ahora el orden respeta el Excel de cada prefactura (si un Excel trae A antes
+  que B, A va antes que B; si dos Excel no coinciden, manda lo que dicen más prefacturas). Las 2.672 celdas de 2026
+  quedan en el orden de su Excel del SIE, y una prefactura nueva ya no reordena las demás.
+  - Prueba: `test_liquidacion_datos.py` (15).
+
 ## 0.21.3 — 2026-12-12
 - **Tablero: la cápita vuelve a empezar en marzo.** Desde que entraron los PGP (que empiezan en enero), la tabla de
   Atenciones por mes y los botones de meses sacaban enero y febrero para todos los contratos, aunque se filtrara

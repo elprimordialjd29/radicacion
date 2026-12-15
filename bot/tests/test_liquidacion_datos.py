@@ -120,6 +120,41 @@ def test_siempre_la_ultima_por_contrato_mes_y_regimen():
     assert j["pref"]["1716"]["uso"] == 1 and j["pref"]["1647"]["uso"] == 1
 
 
+
+def _pref_cols(con, k, desc, fi, contrato, columnas, ahora="2026-11-26T10:00:00-05:00"):
+    """Prefactura con las columnas de concepto en el orden de SU Excel del SIE (valor 1 en cada una)."""
+    LD.registrar(con, k, desc, fi, fi, ahora)
+    LD.guardar_excel(con, k, columnas, {contrato: {"nit": "1", "ips": "IPS", "municipio": "RIOHACHA", "total": len(columnas),
+                                                  "afiliados": 1, "conceptos": {c: 1 for c in columnas}}}, ahora)
+
+
+def test_orden_de_los_conceptos_el_del_excel_del_sie_de_cada_contrato():
+    # caso real (dic-2026): una prefactura NUEVA de otro contrato trae otro orden de columnas (empieza en JOVENES) y la
+    # app, que tomaba el orden de la prefactura más nueva, le cambió el orden a todos los contratos. Cada contrato
+    # debe salir con el orden de SU Excel del SIE, sin importar las prefacturas de los demás
+    PI, INF, ADO, JOV, ADU, VAC, DEM, POS = ("PRIMERA INFANCIA 0 A 5 AÑOS", "INFANCIA 6 A 11 AÑOS", "ADOLESCENTES 12 A 17 AÑOS",
+                                             "JOVENES 18 A 28 AÑOS", "ADULTOS 29 A 59 AÑOS", "VACUNACION",
+                                             "DEMANDA INDUCIDA", "ATENCION POSPARTO BINOMIO MADRE E HIJO")
+    sie_kankuama = [PI, INF, ADO, JOV, ADU, VAC, DEM, POS]
+    con = _bd()
+    _pref_cols(con, 1888, "PRUEBA CAPITA SUBSIDIADO MARZO 2026 PMS", "2026/03/01", "PMS-20001-2026-50", sie_kankuama)
+    _pref_cols(con, 1927, "PRUEBA CAPITA CONTRIBUTIVO JUNIO 2026 SIN PMS", "2026/06/01", "ASE-9", [JOV, ADU, VAC, DEM])
+    _pref_cols(con, 1926, "LIQUIDACION DE CONTRATO PAI-44001-2026-60 CONTRIBUTIVO NOVIEMBRE", "2026/11/01", "PAI-1", [VAC, POS])
+    cat = [{"contrato": "PMS-20001-2026-50"}, {"contrato": "ASE-9"}, {"contrato": "PAI-1"}]
+    j = LD.armar(con, cat, 2026)
+
+    def orden(contrato, rg, mes):   # conceptos de la celda en el orden en que la app los muestra
+        c = j["liq"][contrato][rg][str(mes)]["c"]
+        return [j["conceptos"][int(i)] for i in sorted(c, key=int)]
+    assert orden("PMS-20001-2026-50", "RS", 3) == sie_kankuama
+    assert orden("ASE-9", "RC", 6) == [JOV, ADU, VAC, DEM]
+    assert orden("PAI-1", "RC", 11) == [VAC, POS]
+    # y no cambia cuando llega otra prefactura más nueva con otro orden
+    # (aunque esa nueva los ordene al revés: manda lo que dicen más prefacturas)
+    _pref_cols(con, 1950, "LIQUIDACION CONTRATOS SUBSIDIADO DICIEMBRE 2026", "2026/12/01", "ASE-9", [VAC, JOV])
+    j = LD.armar(con, cat, 2026)
+    assert orden("PMS-20001-2026-50", "RS", 3) == sie_kankuama
+
 def test_prefactura_no_vigente_no_cuenta():
     con = _bd()
     _pref(con, 10, "LIQUIDACION SUBSIDIADO MAYO 2026", "2026/05/01", {"PMS-1": (100, 5)})

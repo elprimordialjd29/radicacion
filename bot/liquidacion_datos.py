@@ -309,6 +309,32 @@ def meses_otrosi(contrato, fin, anio):
     return max(0, (a - anio) * 12 + m - 12)
 
 
+def ordenar_conceptos(columnas_por_prefactura):
+    """Un solo orden de columnas de concepto que respeta el orden de CADA Excel del SIE (listas de la más vieja a la
+    más nueva): si un Excel trae A antes que B, A va antes que B. Si dos Excel ordenan distinto un par, manda lo que
+    dicen más prefacturas y, empatados, el de la más vieja; lo que el SIE no ordena entre sí, por primera aparición."""
+    votos, rango = {}, {}
+    for cols in columnas_por_prefactura:
+        cols = list(dict.fromkeys(cols))
+        for i, a in enumerate(cols):
+            rango.setdefault(a, len(rango))
+            for b in cols[i + 1:]:
+                votos[(a, b)] = votos.get((a, b), 0) + 1
+    antes = {n: set() for n in rango}            # concepto → los que van antes
+    for (a, b), v in votos.items():
+        w = votos.get((b, a), 0)
+        if v > w or (v == w and rango[a] < rango[b]):
+            antes[b].add(a)
+    orden, puestos, faltan = [], set(), set(rango)
+    while faltan:
+        libres = [n for n in faltan if antes[n] <= puestos]
+        n = min(libres or faltan, key=rango.get)   # sin libres = órdenes en círculo: se rompe por primera aparición
+        orden.append(n)
+        puestos.add(n)
+        faltan.discard(n)
+    return orden
+
+
 def armar(con, catalogo, anio):
     """Por contrato (del listado), régimen y mes: la última prefactura que lo trae, con sus valores tal cual del
     Excel y las liquidaciones anteriores de ese mes (las que reemplazó). Con otrosí, los meses del año siguiente
@@ -343,14 +369,12 @@ def armar(con, catalogo, anio):
             continue   # no vigente, o sin mes / régimen: se lista en «Revisar», no se usa
         grupos.setdefault((contrato, p[6], mes), []).append((k, nit, ips, muni, total, afil, conceptos))
 
-    # orden de los conceptos: el de los Excel de las prefacturas usadas, de la más nueva a la más vieja
-    usadas = sorted({lst[0][0] for lst in grupos.values()}, reverse=True)
-    conceptos, pos = [], {}
-    for k in usadas:
-        for nom in json.loads(prefs[k][8] or "[]"):
-            if nom not in pos:
-                pos[nom] = len(conceptos)
-                conceptos.append(nom)
+    # orden de los conceptos: uno solo que respeta el orden de columnas del Excel del SIE de CADA prefactura de la
+    # vista, así cada contrato sale como en su Excel aunque llegue una prefactura nueva de otro contrato con otro orden
+    # (antes mandaba la prefactura más nueva y una de otro contrato le cambió el orden a todos)
+    en_vista = sorted({x[0] for lst in grupos.values() for x in lst})
+    conceptos = ordenar_conceptos([json.loads(prefs[k][8] or "[]") for k in en_vista])
+    pos = {nom: i for i, nom in enumerate(conceptos)}
 
     liq, info, uso = {}, {}, {}
     for (contrato, rg, mes), lst in grupos.items():
