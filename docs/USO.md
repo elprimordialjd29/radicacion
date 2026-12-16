@@ -49,7 +49,13 @@ entra al Unificado.
 ### Consultar en el SIE
 Meses de atención y contratos (filtrados o todos); el régimen es siempre **RS y RC**. La consulta
 corre en el servidor (se puede cerrar la página). Si falla, se reintenta sola y se ve como
-«reintento automático #N · correrá a las HH:MM». No hace falta lanzarla de nuevo.
+«reintento automático #N · correrá a las HH:MM». No hace falta lanzarla de nuevo. La consulta y sus reintentos se
+ven en **una sola tarjeta** (la más reciente, con cuántos intentos fallaron antes).
+
+**Si el SIE se cae** (su servidor no responde; no es un error de esta app), la tarjeta dice «⏸ esperando al SIE, que
+no responde desde …». El servidor revisa cada 5 minutos si volvió (una sola visita a la página de ingreso, sin usuario
+ni clave) y la consulta corre sola apenas vuelve. Si mientras tanto lanzas la misma consulta («Todos» o «Los
+filtrados arriba» sin filtro), se adelanta la que espera en vez de correr dos veces lo mismo.
 
 ### Reporte (permiso «Ver reporte»)
 Resumen (valor contratado, radicado RS/RC, sin radicar vencido, radicado de más fuera del margen,
@@ -123,7 +129,8 @@ afiliados y se liquidan por anticipado (pago prospectivo), así que pueden tener
 - **🔄 Actualizar desde el SIE** (permiso «Lanzar consultas al SIE»): todos los contratos o los filtrados;
   siempre los dos regímenes. Tarda unos 20 a 25 minutos con todos. También corre sola cada 12 horas, después de
   la consulta programada de radicación. **Si sale error, se reintenta sola** (primero dentro de la misma corrida
-  y luego en cola: 5, 10, 20, 30 min y cada hora); en «Actualizaciones recientes» se ve a qué hora correrá.
+  y luego en cola: 5, 10, 20, 30 min y cada hora); en «Actualizaciones recientes» se ve a qué hora correrá. Si el
+  SIE no responde, corre sola apenas vuelve (se revisa cada 5 min), igual que la consulta de radicación.
 
 ### Servidor (solo administradores)
 Memoria, disco, CPU, servicios, cola de consultas, almacenamiento y **Seguridad** (intentos sin

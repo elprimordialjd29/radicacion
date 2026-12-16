@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     if (!ctx) return;
     let r;
     if (req.method === 'GET') {
-      r = await worker(id ? `/consultas/${encodeURIComponent(id)}` : '/consultas?limit=15' + (tipo === 'liquidacion' ? '&tipo=liquidacion' : ''));
+      r = await worker(id ? `/consultas/${encodeURIComponent(id)}` : '/consultas?limit=40' + (tipo === 'liquidacion' ? '&tipo=liquidacion' : ''));
     } else if (req.method === 'POST' && id && accion === 'cancelar') {
       r = await worker(`/consultas/${encodeURIComponent(id)}/cancelar`, { method: 'POST' });
     } else if (req.method === 'POST') {

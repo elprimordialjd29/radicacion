@@ -24,6 +24,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from contextlib import closing, contextmanager
 from zoneinfo import ZoneInfo
@@ -39,7 +40,7 @@ from pydantic import BaseModel, Field
 
 RAIZ = Path(__file__).resolve().parent.parent
 BOT = RAIZ / "bot"
-DATOS = BOT / "worker_datos"
+DATOS = Path(os.getenv("RADICACION_DATOS") or BOT / "worker_datos")   # las pruebas usan una carpeta temporal
 DATOS.mkdir(exist_ok=True)
 DB = DATOS / "consultas.db"
 CATALOGO = DATOS / "contratos.json"
@@ -51,6 +52,7 @@ import rips_json  # noqa: E402  (convertidor plano → JSON Res. 2275)
 from modalidad import mes_factura  # noqa: E402  (Cápita / PGP: mes de la factura que trae cada mes de atención)
 from seguridad import Seguridad, enviar_correo  # noqa: E402
 from frecuencia import Frecuencia, ultimos_por_regimen  # noqa: E402
+import caida_sie as CAIDA  # noqa: E402  (el SIE caído no es una falla de la consulta)
 PY = str(BOT / ".venv" / "bin" / "python")
 
 app = FastAPI(title="Radicación worker", docs_url=None, redoc_url=None)
@@ -116,7 +118,9 @@ def _iniciar_db():
         if "regimenes" not in cols:
             con.execute("ALTER TABLE consultas ADD COLUMN regimenes TEXT DEFAULT 'RS'")
         # reintentos automáticos: n.º de intento, consulta original y hora mínima para correr
-        for col, tipo in (("intento", "INTEGER DEFAULT 1"), ("reintento_de", "TEXT"), ("no_antes", "TEXT")):
+        # espera_sie: el intento anterior falló porque el SIE no respondía; hora desde la que no responde
+        for col, tipo in (("intento", "INTEGER DEFAULT 1"), ("reintento_de", "TEXT"), ("no_antes", "TEXT"),
+                          ("espera_sie", "TEXT")):
             if col not in cols:
                 con.execute(f"ALTER TABLE consultas ADD COLUMN {col} {tipo}")
         # tipo de trabajo en la misma cola (una sola sesión del SIE a la vez): radicación o liquidación LMA
@@ -146,7 +150,7 @@ def _con_zona(t):
 
 def fila(r, con_log=False):
     d = dict(r)
-    for k in ("creada", "inicio", "fin"):
+    for k in ("creada", "inicio", "fin", "espera_sie"):
         d[k] = _con_zona(d.get(k))
     d["meses"] = json.loads(d["meses"] or "[]")
     d["contratos"] = json.loads(d["contratos"] or "[]")
@@ -248,19 +252,11 @@ def ejecutar(r):
 
 
 # Si una consulta falla (SIE caído, lento, usuario inactivo un rato…) se vuelve a poner en cola sola,
-# esperando cada vez más: 5, 10, 20, 30 min y luego cada hora, hasta MAX_INTENTOS.
+# esperando cada vez más: 5, 10, 20, 30 min y luego cada hora, hasta MAX_INTENTOS. Si falló porque el SIE no
+# respondía, además el vigía mira cada 5 min si volvió y, apenas vuelve, la corre (no espera su hora).
 MAX_INTENTOS = 10
 ESPERAS_MIN = [5, 10, 20, 30, 60, 60, 60, 60, 60]
-
-
-def _motivo(log):
-    for l in reversed(log):
-        if "SIE dice:" in l or "No se pudo iniciar sesión" in l:
-            return l.strip()[:300]
-    for l in reversed(log):
-        if "Error" in l or "Timeout" in l:
-            return l.strip()[:300]
-    return (log[-1] if log else "sin detalle")[:300]
+_motivo = CAIDA.motivo
 
 
 def programar_reintento(cid, log):
@@ -268,8 +264,12 @@ def programar_reintento(cid, log):
     intento = (r["intento"] or 1)
     motivo = _motivo(log)
     login = "iniciar sesión" in motivo or "inactivo" in motivo.lower()
+    caido = CAIDA.sie_caido(log)
+    espera_sie = (r["espera_sie"] or r["inicio"] or r["creada"]) if caido else None   # desde la primera caída
     if intento >= MAX_INTENTOS:
-        actualizar(cid, resumen=f"Falló {intento} veces seguidas; no se reintenta más. Último error: {motivo}")
+        actualizar(cid, resumen=f"{CAIDA.AVISO} Falló {intento} veces seguidas; no se reintenta más: la próxima "
+                                "consulta programada (cada 12 horas) lo vuelve a intentar." if caido else
+                   f"Falló {intento} veces seguidas; no se reintenta más. Último error: {motivo}")
         threading.Thread(target=enviar_correo, daemon=True, args=(
             "⚠ Radicación cápita: la consulta al SIE sigue fallando",
             f"La consulta {r['reintento_de'] or cid} falló {intento} veces seguidas y ya no se reintenta.\n\n"
@@ -285,11 +285,18 @@ def programar_reintento(cid, log):
     contratos = json.dumps(sorted(set(pedido))) if pedido else r["contratos"]
     with _lock, db() as con:
         con.execute("INSERT INTO consultas (id, creada, usuario, anio, meses, contratos, sin_soportes, estado, total, "
-                    "hechos, regimenes, intento, reintento_de, no_antes, tipo) VALUES (?,?,?,?,?,?,0,'en_cola',0,0,?,?,?,?,?)",
+                    "hechos, regimenes, intento, reintento_de, no_antes, tipo, espera_sie) "
+                    "VALUES (?,?,?,?,?,?,0,'en_cola',0,0,?,?,?,?,?,?)",
                     (nuevo, ahora(), r["usuario"], r["anio"], r["meses"], contratos, r["regimenes"],
-                     intento + 1, r["reintento_de"] or cid, cuando.isoformat(timespec="seconds"), tipo_de(r)))
-    actualizar(cid, resumen=f"Reintento automático #{intento + 1} programado para las "
-                            f"{cuando.strftime('%I:%M %p')}. Error: {motivo}")
+                     intento + 1, r["reintento_de"] or cid, cuando.isoformat(timespec="seconds"), tipo_de(r),
+                     espera_sie))
+    if caido:
+        actualizar(cid, resumen=f"{CAIDA.AVISO} Reintento automático #{intento + 1}: se revisa cada "
+                                f"{CAIDA.SONDEO_MIN} min si el SIE volvió y corre solo apenas vuelva (a más tardar a "
+                                f"las {cuando.strftime('%I:%M %p')}).")
+    else:
+        actualizar(cid, resumen=f"Reintento automático #{intento + 1} programado para las "
+                                f"{cuando.strftime('%I:%M %p')}. Error: {motivo}")
     if login and intento == 1:   # el usuario del SIE necesita atención de una persona: avisar una vez
         threading.Thread(target=enviar_correo, daemon=True, args=(
             "⚠ Radicación cápita: el SIE no dejó iniciar sesión",
@@ -334,7 +341,31 @@ def bucle():
                        resumen=f"Error interno: {e}")
 
 
+def revisar_sie(responde=None):
+    """Una pasada del vigía: si hay reintentos esperando porque el SIE no respondía, una sola petición a la página de
+    ingreso del SIE (sin iniciar sesión); si contesta, esos reintentos corren ya. Devuelve cuántos adelantó."""
+    esperan = [x["id"] for x in qall("SELECT id FROM consultas WHERE estado='en_cola' AND espera_sie IS NOT NULL "
+                                     "AND no_antes IS NOT NULL AND no_antes>?", (ahora(),))]
+    if not esperan or not (responde or CAIDA.sie_responde)(CAIDA.LOGIN_URL):
+        return 0
+    with _lock, db() as con:
+        con.executemany("UPDATE consultas SET no_antes=NULL WHERE id=? AND estado='en_cola'", [(x,) for x in esperan])
+    _hay_trabajo.set()
+    return len(esperan)
+
+
+def vigia_sie():
+    while True:
+        time.sleep(CAIDA.SONDEO_MIN * 60)
+        try:
+            if (n := revisar_sie()):
+                print(f"[vigía] el SIE volvió: {n} reintento(s) corren ya", flush=True)
+        except Exception as e:  # nunca matar el vigía
+            print(f"[vigía] {e}", flush=True)
+
+
 threading.Thread(target=bucle, daemon=True).start()
+threading.Thread(target=vigia_sie, daemon=True).start()
 
 
 # ------------------------------------------------------------------ API
@@ -539,6 +570,13 @@ def listar(limit: int = 20, tipo: str = "radicacion", x_token: str = Header(""))
     return [fila(r) for r in rs]
 
 
+def _todos_o(pedidos, validos):
+    """Los contratos pedidos, ordenados; [] (= todos) si son todos los del listado («Los filtrados arriba» sin filtro):
+    así una consulta igual que ya está en cola (p. ej. el reintento de la programada) se adelanta en vez de repetirse."""
+    pedidos = sorted(set(pedidos))
+    return [] if set(pedidos) == validos else pedidos
+
+
 @app.post("/consultas")
 def crear(c: NuevaConsulta, x_token: str = Header("")):
     auth(x_token)
@@ -558,9 +596,10 @@ def crear(c: NuevaConsulta, x_token: str = Header("")):
     desconocidos = [x for x in c.contratos if x not in validos]
     if desconocidos:
         raise HTTPException(400, f"Contratos que no están en el listado: {desconocidos[:5]}")
+    contratos = _todos_o(c.contratos, validos)
     activa = q1("SELECT id FROM consultas WHERE estado IN ('en_cola','corriendo') AND anio=? "
                           "AND meses=? AND contratos=? AND regimenes=? AND COALESCE(tipo,'radicacion')='radicacion'",
-                          (c.anio, json.dumps(sorted(c.meses)), json.dumps(sorted(c.contratos)),
+                          (c.anio, json.dumps(sorted(c.meses)), json.dumps(contratos),
                            ",".join(regs)))
     if activa:
         # si la igual es un reintento que está esperando su hora, se adelanta: corre ya
@@ -572,8 +611,8 @@ def crear(c: NuevaConsulta, x_token: str = Header("")):
         con.execute("INSERT INTO consultas (id, creada, usuario, anio, meses, contratos, sin_soportes, "
                     "estado, total, hechos, regimenes) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (cid, ahora(), c.usuario[:60], c.anio,
-                     json.dumps(sorted(c.meses)), json.dumps(sorted(c.contratos)), int(c.sin_soportes),
-                     "en_cola", (len(c.contratos) or len(validos)) * len(regs), 0, ",".join(regs)))
+                     json.dumps(sorted(c.meses)), json.dumps(contratos), int(c.sin_soportes),
+                     "en_cola", (len(contratos) or len(validos)) * len(regs), 0, ",".join(regs)))
     _hay_trabajo.set()
     return {"id": cid}
 
@@ -667,7 +706,7 @@ def liquidacion_actualizar(c: NuevaLiquidacion, x_token: str = Header("")):
     desconocidos = [x for x in c.contratos if x not in validos]
     if desconocidos:
         raise HTTPException(400, f"Contratos que no están en el listado: {desconocidos[:5]}")
-    contratos = json.dumps(sorted(set(c.contratos)))
+    contratos = json.dumps(_todos_o(c.contratos, validos))
     activa = q1("SELECT id FROM consultas WHERE estado IN ('en_cola','corriendo') AND tipo='liquidacion' "
                 "AND contratos=?", (contratos,))
     if activa:
@@ -678,7 +717,7 @@ def liquidacion_actualizar(c: NuevaLiquidacion, x_token: str = Header("")):
     with _lock, db() as con:
         con.execute("INSERT INTO consultas (id, creada, usuario, anio, meses, contratos, sin_soportes, estado, total, "
                     "hechos, regimenes, tipo) VALUES (?,?,?,?,?,?,0,'en_cola',?,0,'RC,RS','liquidacion')",
-                    (cid, ahora(), c.usuario[:60], c.anio, "[]", contratos, len(set(c.contratos)) or len(validos)))
+                    (cid, ahora(), c.usuario[:60], c.anio, "[]", contratos, len(json.loads(contratos)) or len(validos)))
     _hay_trabajo.set()
     return {"id": cid}
 

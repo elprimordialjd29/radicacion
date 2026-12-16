@@ -413,7 +413,7 @@ details.rv-det summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
           <button role="menuitem" data-acc="clave">🔑 Cambiar mi clave</button>
           <button role="menuitem" data-acc="usuarios" data-perm="admin_usuarios">👥 Usuarios y permisos</button>
           <button role="menuitem" data-acc="salir">↪ Salir</button>
-          <div class="usr-ver">Radicación cápita y PGP · v0.21.5</div>
+          <div class="usr-ver">Radicación cápita y PGP · v0.21.6</div>
         </div>
       </div>
     </div>
@@ -2296,15 +2296,14 @@ async function cargarJobsLiq() {
   if (recargar || (enCurso && Date.now() - lqCargado > 60000)) cargarLiq(true);
   const det = {};
   await Promise.all([...lqAbiertos].map(async (id) => { try { det[id] = await (await pedir('/api/consultas?id=' + id)).json(); } catch {} }));
-  $('#lqJobs').innerHTML = lista.length ? lista.map((j) => {
+  $('#lqJobs').innerHTML = lista.length ? agruparReintentos(lista).map((j) => {
     const [cls, ico, txt] = ESTADO_JOB[j.estado] || ['nc', '?', j.estado];
     const pct = j.total ? Math.round((j.hechos / j.total) * 100) : 0;
     const activa = ['en_cola', 'corriendo'].includes(j.estado);
     return `<li class="job">
       <div class="job-h"><span><span class="st ${cls}"><i>${ico}</i> ${j.estado === 'corriendo' ? 'Actualizando' : txt}</span> <b style="margin-left:6px">${j.anio} · ${j.n_contratos ? j.n_contratos + ' contrato(s)' : 'Todos los contratos'}</b></span>
         <span class="muted" style="font-size:12px">${esc(j.usuario)} · ${fmtFecha(j.creada)}</span></div>
-      <div class="job-m">Subsidiado y contributivo${j.estado === 'corriendo' ? ` · ${j.hechos}/${j.total} · ${esc(j.actual || 'iniciando…')} · ${duracion(j.inicio)}` : ''}${j.fin ? ' · duró ' + duracion(j.inicio, j.fin) : ''}${(j.intento || 1) > 1 ? ` · <b>reintento automático #${j.intento}</b>` : ''}${j.estado === 'en_cola' ? (j.no_antes && new Date(j.no_antes) > new Date()
-        ? ` · ⏱ correrá a las ${new Date(j.no_antes).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}` : ' · espera su turno (una consulta al SIE a la vez)') : ''}</div>
+      <div class="job-m">Subsidiado y contributivo${j.estado === 'corriendo' ? ` · ${j.hechos}/${j.total} · ${esc(j.actual || 'iniciando…')} · ${duracion(j.inicio)}` : ''}${j.fin ? ' · duró ' + duracion(j.inicio, j.fin) : ''}${infoReintento(j)}</div>
       ${j.resumen && (!activa || /reintento/i.test(j.resumen)) ? `<div class="job-m" style="white-space:pre-line">${j.estado === 'error' ? '↻ ' : ''}${esc(String(j.resumen).split('\n').slice(0, 6).join('\n'))}</div>` : ''}
       ${j.estado === 'corriendo' ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}
       <div class="acc">${activa && puede('consultar_sie') ? `<button class="btn sm" data-lqcancel="${j.id}">Cancelar</button>` : ''}<button class="btn sm" data-lqlog="${j.id}">${lqAbiertos.has(j.id) ? 'Ocultar detalle' : 'Ver detalle'}</button></div>
@@ -2619,6 +2618,29 @@ const ESTADO_JOB = {
   error: ['no', '✕', 'Error'], cancelada: ['na', '—', 'Cancelada'], cancelando: ['err', '!', 'Cancelando'],
 };
 let jobsPrev = {}, jobsTimer = null, abiertos = new Set();
+// los intentos de una misma consulta (la original y sus reintentos automáticos) van en UNA tarjeta, la más reciente,
+// con cuántos fallaron antes y si fue porque el SIE no respondía (su servidor caído: no es un error de esta app)
+const RE_CAIDA_SIE = /El SIE no respondía|net::ERR_|Page\.goto: Timeout/;
+function agruparReintentos(lista) {
+  const cadenas = new Map(), out = [];
+  for (const j of lista) {   // de la más nueva a la más vieja
+    const raiz = j.reintento_de || j.id, t = cadenas.get(raiz);
+    if (!t) { const n = { ...j, previos: 0, caidaSie: !!j.espera_sie }; cadenas.set(raiz, n); out.push(n); continue; }
+    t.previos++;
+    if (RE_CAIDA_SIE.test(j.resumen || '')) t.caidaSie = true;
+  }
+  return out;
+}
+function infoReintento(j) {
+  const hora = (f) => new Date(f).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  let t = (j.intento || 1) > 1 ? ` · <b>reintento automático #${j.intento}</b>` : '';
+  if (j.previos) t += ` (${j.previos === 1 ? 'el intento anterior falló' : `los ${j.previos} intentos anteriores fallaron`}${j.caidaSie ? ' porque el SIE no respondía' : ''})`;
+  if (j.estado !== 'en_cola') return t;
+  const espera = j.no_antes && new Date(j.no_antes) > new Date();
+  if (espera && j.espera_sie) return t + ` · ⏸ <b>esperando al SIE</b>, que no responde desde ${fmtFecha(j.espera_sie)}: se revisa cada 5 min y la consulta corre sola apenas vuelva (a más tardar a las ${hora(j.no_antes)})`;
+  if (espera) return t + ` · ⏱ correrá a las ${hora(j.no_antes)}`;
+  return t + ' · espera su turno (una consulta al SIE a la vez)';
+}
 
 function renderMesesConsulta() {
   const hoy = new Date(), lim = st.anio < hoy.getFullYear() ? 12 : hoy.getMonth() + 1;
@@ -2670,7 +2692,7 @@ async function cargarJobs() {
   await Promise.all([...abiertos].map(async (id) => {
     try { det[id] = await (await pedir('/api/consultas?id=' + id)).json(); } catch {}
   }));
-  $('#jobs').innerHTML = lista.length ? lista.map((j) => {
+  $('#jobs').innerHTML = lista.length ? agruparReintentos(lista).map((j) => {
     const [cls, ico, txt] = ESTADO_JOB[j.estado] || ['nc', '?', j.estado];
     const pct = j.total ? Math.round((j.hechos / j.total) * 100) : 0;
     const meses = j.meses.length ? j.meses.map((m) => MESES[m - 1]).join(', ') : 'todos';
@@ -2680,9 +2702,7 @@ async function cargarJobs() {
         <span class="muted" style="font-size:12px">${esc(j.usuario)} · ${fmtFecha(j.creada)}</span></div>
       <div class="job-m">${j.n_contratos ? j.n_contratos + ' contrato(s)' : 'Todos los contratos'} · ${esc(j.regimenes || 'RS')}${j.sin_soportes ? ' · rápido' : ''}
         ${j.estado === 'corriendo' ? ` · ${j.hechos}/${j.total} · ${esc(j.actual || 'iniciando…')} · ${duracion(j.inicio)}` : ''}
-        ${j.fin ? ' · duró ' + duracion(j.inicio, j.fin) : ''}
-        ${(j.intento || 1) > 1 ? ` · <b>reintento automático #${j.intento}</b>` : ''}
-        ${j.estado === 'en_cola' && j.no_antes && new Date(j.no_antes) > new Date() ? ` · ⏱ correrá a las ${new Date(j.no_antes).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}` : ''}</div>
+        ${j.fin ? ' · duró ' + duracion(j.inicio, j.fin) : ''}${infoReintento(j)}</div>
       ${j.estado === 'error' && j.resumen ? `<div class="job-m" style="color:var(--ink-2)">↻ ${esc(String(j.resumen).split('\n')[0])}</div>` : ''}
       ${j.estado === 'corriendo' ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}
       <div class="acc">

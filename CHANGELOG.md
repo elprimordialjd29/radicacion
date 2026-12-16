@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.21.6 — 2026-12-16
+- **Cuando el SIE se cae, la lista ya no se llena de errores** (reporte del usuario: «salió varias veces este
+  error»). Una madrugada el servidor del SIE no respondió por varias horas: las consultas programadas fallaron con el
+  mensaje técnico del navegador (`net::ERR_CONNECTION_TIMED_OUT`) y cada reintento salía como otra tarjeta de «Error».
+  - El servidor distingue «el SIE no respondía» (no es un error de la app) y lo dice así, en español
+    (`worker/caida_sie.py`).
+  - Mientras un reintento espera porque el SIE no respondía, el servidor revisa cada 5 min si volvió (una sola
+    petición a la página de ingreso, sin usuario ni clave) y, apenas vuelve, la consulta corre. Antes esperaba su hora
+    (hasta 1 hora).
+  - En «Consultas recientes» y «Actualizaciones recientes», la consulta y sus reintentos son una sola tarjeta: la más
+    reciente, con cuántos intentos fallaron antes.
+  - «Los filtrados arriba» sin filtro cuenta como «Todos»: si ya hay una igual en cola (p. ej. el reintento de la
+    programada), se adelanta esa en vez de correr dos veces lo mismo.
+  - Prueba: `test_caida_sie.py` (6).
+
 ## 0.21.5 — 2026-12-15
 - **Liquidación LMA: todo lo que tenga curso de vida empieza por PRIMERA INFANCIA** (pedido del usuario). Los seis
   cursos de vida van siempre primero y en su orden (PRIMERA INFANCIA, INFANCIA, ADOLESCENTES, JOVENES, ADULTOS, ADULTO
